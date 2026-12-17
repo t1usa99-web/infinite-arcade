@@ -34,7 +34,7 @@ export function forest(level,gates,encounters,speed,finishAt,gateAt){
   if(level)add(boxes,side*20,-.22,-85,30,.4,220,earth)
   for(let j=0;j<68;j++){
    let x=side*(7.6+rand()**2*15),z=13-rand()*110,h=3+rand()*11
-   add(boxes,x,h*.35,z,h*.034,h*.72,h*.034,0x51382e)
+   if(level)add(boxes,x,h*.35,z,h*.034,h*.72,h*.034,0x51382e)
    for(let k=0;k<5;k++){
     const tint=level===1&&k>2?0xd6e6f0:col.set(leaf).multiplyScalar(.48+rand()*.65+k*.11).getHex()
     add(trees,x,h*(.38+k*.134),z,h*(.42-.06*k),h*.38,h*(.42-.06*k),tint,0,k*.74)
@@ -100,8 +100,8 @@ export function forest(level,gates,encounters,speed,finishAt,gateAt){
      add(city,u,h/2,z,7,h,7,0x44384c)
      for(let k=1;k<h;k+=2)for(let i=-2;i<=2;i++)add(city,u-side*3.52,k,z+i,.05,.66,.58,rand()<.23?0xff984e:0x211f32)
     }
-    if(j%3===0){
-     const x=side*(7+rand()*1.8),a=rand()*.8-.4,paint=[0x942925,0x2a4154,0xceb384,0x394052][j%4]
+    if((j+(side===1?1:0))%3===0){
+     const x=side*(7.3+rand()*1.8),a=rand()*.8-.4,paint=[0x942925,0x2a4154,0xceb384,0x394052][j%4]
      function car(dx,y,dz,w,h,d,color){add(city,x+dx*Math.cos(a)+dz*Math.sin(a),y,z+dz*Math.cos(a)-dx*Math.sin(a),w,h,d,color,0,a)}
      car(0,.72,0,2.16,.8,4.35,paint);car(0,1.39,.12,1.88,.69,2.36,0x171e2a);car(0,1.76,.12,1.95,.14,2.44,paint)
      car(0,.47,2.2,2.15,.21,.21,0x171421)
@@ -109,7 +109,7 @@ export function forest(level,gates,encounters,speed,finishAt,gateAt){
       car(.73*q,.9,2.19,.46,.22,.07,0xff3824)
       for(let f of [-1,1])car(q,.41,f*1.34,.4,.76,.77,0x141521)
      }
-     if(j%2===0)wrecks.push([x,z])
+     if((j+(side===1?1:0))%2===0)wrecks.push([x,z])
     }
    }
   }
@@ -144,7 +144,7 @@ export function forest(level,gates,encounters,speed,finishAt,gateAt){
  const tex=new T.CanvasTexture(image);tex.colorSpace=T.SRGBColorSpace;tex.wrapT=T.RepeatWrapping;tex.repeat.y=14
  const deck=new T.Mesh(new T.PlaneGeometry(10.1,140),new T.MeshLambertMaterial({map:tex}))
  deck.rotation.x=-Math.PI/2;deck.position.z=-50;scene.add(deck)
- for(let j=-4;j<=4;j++){
+ for(let j=-4;level&&j<=4;j++){
   const mountain=new T.Mesh(new T.ConeGeometry(24,24+rand()*24,7),new T.MeshLambertMaterial({color:0x706480}))
   mountain.position.set(j*16,-2,-64-rand()*16);scene.add(mountain)
  }
@@ -255,7 +255,7 @@ export function forest(level,gates,encounters,speed,finishAt,gateAt){
  }
  const swarm=batch(rock,1100),glow=batch(cube,360,new T.MeshBasicMaterial())
  let prev=0,slow=0
- function render({msg,fight,power,t,x,aim,state,step,hit,rotor,flash}){
+ function render({ready,msg,fight,power,t,x,aim,state,step,hit,rotor,flash}){
   if(t-prev>.042)slow++
   prev=t
   if(slow===9&&!highway){R.setSize(360,640,false);slow++}
@@ -280,12 +280,12 @@ export function forest(level,gates,encounters,speed,finishAt,gateAt){
   woods.forEach(o=>o.position.z=dist%60);marks.position.z=dist%46
   tex.offset.y=dist/10
   camera.position.set(x*2.58,7.3+.025*Math.sin(t*14),10.8)
-  camera.lookAt(x*1.55+.1*Math.max(0,1-(t-flash)*5)*Math.sin(t*81),.35,-4.9)
+  camera.lookAt(x*1.55+.1*Math.max(0,1-(t-flash)*5)*Math.sin(t*81),highway?.55:.35,-4.9)
   camera.fov=54+Math.max(0,1-(t-flash)*3)*3;camera.updateProjectionMatrix()
   for(let {at,group} of props){
    let delay=at*speed-t
    group.position.z=-delay*(group.userData.enemy?11:9)
-   group.visible=delay>0&&delay<5.7
+   group.visible=!(highway&&ready)&&delay>0&&delay<5.7
    if(group.userData.spin){
     let r=rotor({at});group.position.x=r.center*4.4;group.userData.spin.rotation.z=r.theta*2
    }

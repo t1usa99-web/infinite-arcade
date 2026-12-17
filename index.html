@@ -366,11 +366,11 @@ function mount(){
  function paint(){
   if(view){
    try{
-    view.render({msg,fight:battle(),power,t,x,aim,state,step,hit,rotor,flash})
+    view.render({ready:phase==='ready',msg,fight:battle(),power,t,x,aim,state,step,hit,rotor,flash})
     c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,canvas.width,canvas.height)
     c.setTransform(2,0,0,2,0,0)
     if(!level&&phase==='ready'){
-     box(0,0,400,711,0,gradient(0,711,'#120e2855','#16112105','#0a091c00','#070819ce'))
+     box(20,530,360,61,12,'#101022ca')
      c.save();c.translate(200,107);c.transform(1,0,-.13,1,0,0)
      box(-106,-35,212,24,2,'#ffcd41')
      word('G A T E   R U S H    /    0 1',0,-18,13,'#1b1425')
