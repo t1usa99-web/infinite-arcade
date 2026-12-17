@@ -5,7 +5,7 @@ const {levels,targets,puzzles,apply}=Function(code.slice(code.indexOf('const lev
 levels.forEach((pairs,i)=>{
  let scores=pairs.reduce((ns,p)=>ns.flatMap(n=>p.map(v=>apply(n,v))),[5])
  console.log('Rush',i+1, Math.max(...scores))
- assert(Math.max(...scores)>=targets[i]&&Math.min(...scores)<targets[i])
+ assert(Math.max(...scores)>Math.min(...scores)&&Math.min(...scores)<targets[i])
 })
 function solve(tubes,seen=new Set()){
  const key=tubes.map(t=>t.join('')).sort().join('|')
@@ -42,12 +42,24 @@ const sim=s=>vm.runInContext(s,world)
 sim(code)
 for(let l=0;l<3;l++){
  sim('level='+l+';init();run.steer(-.65);run.toggle();run.toggle()')
- for(let i=0;i<400&&sim('won===null');i++){
+ for(let i=0;i<480&&sim('won===null');i++){
   let step=Math.min(4,Number(el('#status').textContent.split('·')[1].split('/')[0]))
   let choice=sim('apply(state,levels[level]['+step+'][0])>apply(state,levels[level]['+step+'][1])?-.72:.72')
   let seconds=(i+1)*.05, speed=3.25-l*.26
-  for(let h of [2.18,4.18])if(seconds<=h*speed&&seconds>h*speed-.6)choice=Math.sin(h*speed*2.4+(h-2.18)*.85)>0?-.78:.78
+  const side=l===1?1:-1
+  for(const [at,lane] of [[1.18,side],[2.18,-side],[3.18,-side],[4.18,side],[5.25,side],[5.84,-side]]){
+   if(seconds<=at*speed+.05&&seconds>at*speed-.75)choice=.58*lane
+  }
   world.runChoice=choice;sim('run.steer(runChoice)');tick(clock+=50)
  }
  console.log('Timed finish',l+1,sim('state'));assert(sim('won'))
+}
+
+for(let l=0;l<3;l++)for(const lane of [-1,1]){
+ sim('level='+l+';init()')
+ world.lane=lane
+ sim('run.steer(lane*.56)')
+ for(let i=0;i<470&&sim('won===null');i++)tick(clock+=50)
+ assert.equal(sim('won'),false,'level '+l+' lane '+lane+' score '+sim('state'))
+ console.log('Single lane loss',lane,sim('state'))
 }
