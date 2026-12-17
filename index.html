@@ -32,7 +32,7 @@
 </style>
 <header><span><b>∞</b> Infinite Arcade</span><div><button id=sound>Sound on</button> <button id=share>Share ↗</button></div></header>
 <main><aside><small id=label></small><h1></h1><p></p><a id=compare href="/classic.html">Classic view</a><nav><button id=next></button><button id=star aria-label="Favorite game">☆</button></nav></aside>
-<section><div id=mobileBar><button onclick="change()">Next game</button><button onclick="location.href=document.querySelector('#compare').href">Classic</button><button id=audioMini onclick="document.querySelector('#sound').click()">Sound</button></div><article></article><footer><button id=reset>↻ Retry</button><span id=status></span><button id=undo>Undo</button></footer></section></main>
+<section><div id=mobileBar><button onclick="change()">Next game</button><button onclick="location.href=document.querySelector('#compare').href">Classic</button><button id=audioMini onclick="document.querySelector('#sound').click()">Sound</button></div><article><div style="padding:40% 10%;text-align:center;font-weight:800">Loading course…</div></article><footer><button id=reset>↻ Retry</button><span id=status></span><button id=undo>Undo</button></footer></section></main>
 <script>
 const $=s=>document.querySelector(s), board=$('article')
 const levels=[
@@ -293,11 +293,11 @@ function mount(){
      box(o.x+a*o.vx,355+a*o.vy+350*a*a,o.brick?15:5,8,2,o.col)
     }
     if(t-flash<.72){
-     let y=316-(t-flash)*88
+     let y=394-(t-flash)*88
      word(msg,200,y+2,34,'#0e1425');word(msg,200,y,34)
     }
-    box(56,502,288,40,18,'#0b1428ec')
-    word(phase==='ready'?'TAP A SIDE TO RUN':phase==='paused'?'PAUSED':step===hit&&step<5?'PICK A GATE':hint(),200,528,17,'#ceff51')
+    box(56,610,288,40,18,'#0b1428ec')
+    word(phase==='ready'?'TAP A SIDE TO RUN':phase==='paused'?'PAUSED':step===hit&&step<5?'PICK A GATE':hint(),200,636,17,'#ceff51')
     return
    }catch(err){console.error(err);view.element.remove();view.dispose();view=null;document.body.classList.remove('forest');canvas.height=1120}
   }
@@ -483,7 +483,11 @@ function draw(keep=false){
  }
 }
 if(typeof window==='undefined')route()
-else import('./forest.mjs').then(m=>{engine=m.forest}).catch(console.warn).finally(route)
+else {
+ const boot=import('./forest.mjs').catch(()=>null)
+ Promise.race([boot,new Promise(resolve=>setTimeout(()=>resolve(null),12000))])
+ .then(m=>{engine=m?.forest;route()})
+}
 </script></html>
 
 

@@ -1,15 +1,15 @@
 import * as T from './three.module.js'
 let renderer
 export function forest(level,gates,encounters,speed,finishAt){
- const R=renderer??=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'})
- R.setSize(720,1280,false)
+ const R=renderer??=new T.WebGLRenderer({antialias:false,alpha:false,powerPreference:'high-performance'})
+ R.setSize(540,960,false)
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,9/16,.1,125)
  const [sky,earth,leaf,sun,road]=[
- [0xffd5a3,0x97653b,0x355339,0xffd19a,0x48444a],
+ [0xffe1b9,0x97653b,0x355339,0xffd19a,0x48444a],
  [0xc5e7fc,0xd1ddea,0x345466,0xffebd5,0x526477],
  [0xb597de,0x644c71,0x282143,0xff8b6a,0x373552]
  ][level]
- scene.fog=new T.FogExp2(sky,.022)
+ scene.fog=new T.FogExp2(sky,.018)
  scene.background=new T.Color(sky)
  scene.add(new T.HemisphereLight(0xfff8ef,0x8d8aa2,1.72))
  const light=new T.DirectionalLight(sun,2.45)
@@ -17,7 +17,7 @@ export function forest(level,gates,encounters,speed,finishAt){
  let seed=91
  const rand=()=>((seed=seed*16807%2147483647)/2147483647)
  const dummy=new T.Object3D(),col=new T.Color()
- const cube=new T.BoxGeometry(),orb=new T.SphereGeometry(.5,10,7),rock=new T.DodecahedronGeometry(.5),pine=new T.ConeGeometry(.5,1,8)
+ const cube=new T.BoxGeometry(),orb=new T.SphereGeometry(.5,8,5),rock=new T.IcosahedronGeometry(.5),pine=new T.ConeGeometry(.5,1,7)
  const mat=new T.MeshLambertMaterial({flatShading:true})
  function batch(geo,n,m=mat){
   let obj=new T.InstancedMesh(geo,m,n);obj.frustumCulled=false;scene.add(obj);return obj
@@ -31,9 +31,9 @@ export function forest(level,gates,encounters,speed,finishAt){
  const [boxes,trees,stones]=woods
  woods.forEach(o=>o.count=0)
  for(let side of [-1,1]){
-  add(boxes,side*20,-.22,-42,30,.4,120,earth)
-  for(let j=0;j<100;j++){
-   let x=side*(6.8+rand()**2*18),z=13-rand()*110,h=3+rand()*11
+  add(boxes,side*20,-.22,-85,30,.4,220,earth)
+  for(let j=0;j<68;j++){
+   let x=side*(7.6+rand()**2*15),z=13-rand()*110,h=3+rand()*11
    add(boxes,x,h*.35,z,h*.034,h*.72,h*.034,0x51382e)
    for(let k=0;k<5;k++){
     const tint=level===1&&k>2?0xd6e6f0:col.set(leaf).multiplyScalar(.48+rand()*.65+k*.11).getHex()
@@ -41,7 +41,7 @@ export function forest(level,gates,encounters,speed,finishAt){
    }
    add(stones,x+h*.13,.012,z+h*.2,h*.34,.016,h*.77,level===1?0xa2b9cc:0x60432e,0,.42)
   }
-  for(let j=0;j<390;j++){
+  for(let j=0;j<165;j++){
    let a=rand()**3+.08
    add(stones,side*(5.2+rand()*6),a*.18,12-rand()*104,a*1.6,a,a*1.2,j%3?leaf:0x82736c,0,j)
   }
@@ -127,6 +127,13 @@ export function forest(level,gates,encounters,speed,finishAt){
  const line=prop(finishAt,0)
  for(let j=0;j<16;j++)for(let k=0;k<2;k++)mesh(line,cube,(j+k)%2?0xffffff:0x141827,(j-7.5)*.62,.04,k*.62,.62,.03,.62)
  sign(line,'FINISH',0,4,6,2,'#192b42')
+ const marks=batch(cube,70,new T.MeshBasicMaterial({transparent:true,opacity:.16,depthWrite:false}))
+ marks.count=0
+ for(let j=0;j<20;j++){
+  const z=9-j*4.6
+  for(let k=0;k<3;k++)add(marks,-3.7+k*.8,.035,z+k*.64,6+rand()*3,.003,.18+rand()*.52,0x080923,0,-.53)
+ }
+ finish(marks)
  const joints=batch(orb,2200),armor=batch(cube,1100),shade=batch(orb,200,new T.MeshBasicMaterial({transparent:true,opacity:.34,depthWrite:false}))
  function soldier(x,z,angle,s,red,lean){
   const shirt=red?0xe3215b:0x168aff,helmet=red?0xff4374:0x36bbff,dark=0x18233b
@@ -151,27 +158,31 @@ export function forest(level,gates,encounters,speed,finishAt){
    part(joints,.35*side,.91+.1*q,.33*q-.12,.18,.43,.18,dark,1.15-q*.56)
   }
  }
+ let prev=0,slow=0
  function render({t,x,aim,state,step,hit,rotor,flash}){
+  if(t-prev>.042)slow++
+  prev=t
+  if(slow===9){R.setSize(360,640,false);slow++}
   const dist=t*9
-  woods.forEach(o=>o.position.z=dist%80)
+  woods.forEach(o=>o.position.z=dist%60);marks.position.z=dist%46
   tex.offset.y=dist/10
-  camera.position.set(x*1.75,6.65+.025*Math.sin(t*14),9.45)
-  camera.lookAt(x*1.12,1,-5.1)
+  camera.position.set(x*2.58,7.3+.025*Math.sin(t*14),10.8)
+  camera.lookAt(x*1.55,.35,-4.9)
   camera.fov=54+Math.max(0,1-(t-flash)*3)*3;camera.updateProjectionMatrix()
   for(let {at,group} of props){
    let delay=at*speed-t
    group.position.z=-delay*9
-   group.visible=delay>0&&delay<4.35
+   group.visible=delay>0&&delay<5.7
    if(group.userData.spin){
     let r=rotor({at});group.position.x=r.center*4.4;group.userData.spin.rotation.z=r.theta*2
    }
    if(group.userData.coin)group.userData.coin.rotation.y=Math.sin(t*4)*.92
   }
   joints.count=armor.count=shade.count=0
-  let count=Math.min(125,state),size=Math.min(1.12,4.15/Math.sqrt(count))
+  let count=Math.min(90,state),size=Math.min(1.12,3.86/Math.sqrt(count))
   for(let i=0;i<count;i++){
    const angle=i*2.4,r=Math.sqrt(i)*size*.62
-   soldier(x*3.64+Math.cos(angle)*r,.55+Math.sin(angle)*r*.86,t*14+i*2,size,false,(aim-x)*.1)
+   soldier(x*3.33+Math.cos(angle)*r,.55+Math.sin(angle)*r*.86,t*14+i*2,size,false,(aim-x)*.1)
   }
   if(rivals.visible)for(let i=0;i<18;i++)soldier(rivals.position.x+(i%6-2.5)*.57,rivals.position.z-Math.floor(i/6)*.79,t*15+i,.85,true,0)
   for(let o of [joints,armor,shade])finish(o)
