@@ -1,1 +1,11 @@
-{"name":"infinite-arcade","private":true,"scripts":{"start":"node server.mjs","test":"node test.mjs"}}
+{
+  "name": "infinite-arcade",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test.mjs"
+  },
+  "dependencies": {
+    "three": "0.160.0"
+  }
+}

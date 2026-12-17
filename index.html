@@ -12,10 +12,27 @@
 @keyframes fall{to{top:110%;transform:rotate(690deg) translateX(23px)}}
 @media(prefers-reduced-motion:reduce){#result i{display:none}}
 #result small{display:block}
+
+#compare{color:#caff50;font:bold 14px system-ui;text-decoration:none}
+.forest article{aspect-ratio:9/16;border-radius:18px;background:#171926}
+.forest article canvas{position:absolute;inset:0;width:100%;height:100%}
+.forest section{width:min(470px,calc((100dvh - 177px)*.5625))}
+.forest main{padding:8px}
+@media(max-width:740px){
+ .forest header,.forest aside{display:none}
+ .forest main{padding:0;min-height:100dvh;background:#080a10}
+ .forest section{width:min(100%,calc((100dvh - 90px)*.5625));min-width:0}
+ .forest footer{margin:4px 0;gap:2px}
+ .forest footer button{padding:6px;font-size:13px}
+ .forest #status{font-size:12px}
+ .forest article{border-radius:9px}
+}
+#mobileBar{display:none}
+@media(max-width:740px){.forest #mobileBar{display:flex;justify-content:space-between;align-items:center;height:40px}.forest #mobileBar button{padding:5px 8px;font-size:13px}}
 </style>
 <header><span><b>∞</b> Infinite Arcade</span><div><button id=sound>Sound on</button> <button id=share>Share ↗</button></div></header>
-<main><aside><small id=label></small><h1></h1><p></p><nav><button id=next></button><button id=star aria-label="Favorite game">☆</button></nav></aside>
-<section><article></article><footer><button id=reset>↻ Retry</button><span id=status></span><button id=undo>Undo</button></footer></section></main>
+<main><aside><small id=label></small><h1></h1><p></p><a id=compare href="/classic.html">Classic view</a><nav><button id=next></button><button id=star aria-label="Favorite game">☆</button></nav></aside>
+<section><div id=mobileBar><button onclick="change()">Next game</button><button onclick="location.href=document.querySelector('#compare').href">Classic</button><button id=audioMini onclick="document.querySelector('#sound').click()">Sound</button></div><article></article><footer><button id=reset>↻ Retry</button><span id=status></span><button id=undo>Undo</button></footer></section></main>
 <script>
 const $=s=>document.querySelector(s), board=$('article')
 const levels=[
@@ -29,7 +46,9 @@ const games=['Gate Rush','Color Stack']
 let mode,level,state,historyList,won,locked=false
 function read(k){try{return localStorage.getItem(k)}catch{}}
 function save(k,v){try{localStorage.setItem(k,v)}catch{}}
+let engine,view
 function init(){
+ view?.dispose();view=null
  soundUI()
  cancelAnimationFrame(raf);run=null;board.style.touchAction=mode?"pan-x":"none"
  locked=false;historyList=[];state=mode?structuredClone(puzzles[level]):5;draw()
@@ -53,12 +72,12 @@ let start,swiped=false
 board.onpointerdown=e=>{swiped=false;start=e.clientY}
 board.onpointerup=e=>{if(mode&&start-e.clientY>65){swiped=true;change()}}
 board.addEventListener("click",e=>{if(swiped&&e.detail)e.stopPropagation()},true)
-onkeydown=e=>{if(e.repeat)return;if(e.key==='ArrowUp')change();if(!mode&&['ArrowLeft','ArrowRight'].includes(e.key))run.steer(e.key==='ArrowLeft'?-.65:.65)}
+onkeydown=e=>{if(e.repeat||!run&&!mode)return;if(e.key==='ArrowUp')change();if(!mode&&['ArrowLeft','ArrowRight'].includes(e.key))run.steer(e.key==='ArrowLeft'?-.65:.65)}
 function apply(n,v){return v<0?n*-v:n+v}
 let audio, audible=read('audio')!=='off'
 function soundUI(){
  $('#sound').textContent=audible?'Sound on':'Sound off'
- $('#sound').hidden=!!mode
+ $('#sound').hidden=!!mode;$('#audioMini').textContent=$('#sound').textContent
 }
 function notes(tones){
  if(!audible||typeof AudioContext==='undefined')return
@@ -254,6 +273,34 @@ function mount(){
   }else raf=requestAnimationFrame(frame)
  }
  function paint(){
+  if(view){
+   try{
+    view.render({t,x,aim,state,step,hit,rotor,flash})
+    c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,canvas.width,canvas.height)
+    c.setTransform(2,0,0,2,0,0)
+    box(12,12,376,39,13,'#0b1428e8')
+    word('CREW '+state,77,37,17,'#cbff55')
+    word('GOAL '+targets[level],319,37,17)
+    box(143,28,114,7,4,'#46516c')
+    box(143,28,Math.min(114,114*t/(finishAt*speed)),7,4,'#bcff38')
+    if(phase==='ready'){
+     box(80,61,240,28,14,'#0b1428de')
+     word(['TIMBER PASS','FROST RIDGE','DUSK VALLEY'][level]+'  /  BEST '+(Number(read('bestRush2'+level))||0),200,80,13)
+    }
+    particles=particles.filter(o=>t-o.born<.7)
+    for(let o of particles){
+     let a=t-o.born
+     box(o.x+a*o.vx,355+a*o.vy+350*a*a,o.brick?15:5,8,2,o.col)
+    }
+    if(t-flash<.72){
+     let y=316-(t-flash)*88
+     word(msg,200,y+2,34,'#0e1425');word(msg,200,y,34)
+    }
+    box(56,502,288,40,18,'#0b1428ec')
+    word(phase==='ready'?'TAP A SIDE TO RUN':phase==='paused'?'PAUSED':step===hit&&step<5?'PICK A GATE':hint(),200,528,17,'#ceff51')
+    return
+   }catch(err){console.error(err);view.element.remove();view.dispose();view=null;document.body.classList.remove('forest');canvas.height=1120}
+  }
   c.setTransform(2,0,0,2,0,0)
   const sky=[
    ['Sunset Pier','#5941df','#f481bc','#ffd88e','#ffefaa','#7347ac','#35266c'],
@@ -387,6 +434,15 @@ function mount(){
   box(44,485,312,49,22,'#151135ed')
   word(phase==='ready'?'◀  TAP A SIDE TO RUN  ▶':phase==='paused'?'PAUSED':step===hit&&step<5?'PICK A GATE':hint(),200,516,18,'#ceff51')
  }
+ if(engine){
+  try{
+   view=engine(level,gates,encounters,speed,finishAt)
+   document.body.classList.add('forest')
+   board.prepend(view.element)
+   canvas.height=1422
+   $('#compare').textContent='Classic view'
+  }catch(err){console.warn(err);$('#compare').textContent='Classic mode'}
+ }
  update();paint()
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!mode)run?.hide()})
@@ -398,6 +454,11 @@ function move(i){
  draw(true)
 }
 function draw(keep=false){
+ if(typeof window!=='undefined'){
+  document.body.classList.remove('forest')
+  $('#compare').href='/classic.html'+link(mode,level)
+  $('#compare').textContent=engine?'Classic view':'Classic mode'
+ }
  if(!keep)selected=-1
  save('level'+mode,level)
  $('h1').textContent=games[mode]
@@ -421,7 +482,8 @@ function draw(keep=false){
  $('#again').onclick=()=>{if(!won)init();else if(level===2)change();else location.hash=link(mode,level+1)}
  }
 }
-route()
+if(typeof window==='undefined')route()
+else import('./forest.mjs').then(m=>{engine=m.forest}).catch(console.warn).finally(route)
 </script></html>
 
 

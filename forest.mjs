@@ -1,0 +1,185 @@
+import * as T from './three.module.js'
+let renderer
+export function forest(level,gates,encounters,speed,finishAt){
+ const R=renderer??=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'})
+ R.setSize(720,1280,false)
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,9/16,.1,125)
+ const [sky,earth,leaf,sun,road]=[
+ [0xffd5a3,0x97653b,0x355339,0xffd19a,0x48444a],
+ [0xc5e7fc,0xd1ddea,0x345466,0xffebd5,0x526477],
+ [0xb597de,0x644c71,0x282143,0xff8b6a,0x373552]
+ ][level]
+ scene.fog=new T.FogExp2(sky,.022)
+ scene.background=new T.Color(sky)
+ scene.add(new T.HemisphereLight(0xfff8ef,0x8d8aa2,1.72))
+ const light=new T.DirectionalLight(sun,2.45)
+ light.position.set(-8,14,-5);scene.add(light)
+ let seed=91
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647)
+ const dummy=new T.Object3D(),col=new T.Color()
+ const cube=new T.BoxGeometry(),orb=new T.SphereGeometry(.5,10,7),rock=new T.DodecahedronGeometry(.5),pine=new T.ConeGeometry(.5,1,8)
+ const mat=new T.MeshLambertMaterial({flatShading:true})
+ function batch(geo,n,m=mat){
+  let obj=new T.InstancedMesh(geo,m,n);obj.frustumCulled=false;scene.add(obj);return obj
+ }
+ function add(o,x,y,z,w,h,d,tint,rx=0,ry=0,rz=0){
+  dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(rx,ry,rz);dummy.updateMatrix()
+  o.setMatrixAt(o.count,dummy.matrix);o.setColorAt(o.count++,col.set(tint))
+ }
+ function finish(o){o.instanceMatrix.needsUpdate=true;if(o.instanceColor)o.instanceColor.needsUpdate=true}
+ const woods=[batch(cube,1000),batch(pine,1400),batch(rock,1050)]
+ const [boxes,trees,stones]=woods
+ woods.forEach(o=>o.count=0)
+ for(let side of [-1,1]){
+  add(boxes,side*20,-.22,-42,30,.4,120,earth)
+  for(let j=0;j<100;j++){
+   let x=side*(6.8+rand()**2*18),z=13-rand()*110,h=3+rand()*11
+   add(boxes,x,h*.35,z,h*.034,h*.72,h*.034,0x51382e)
+   for(let k=0;k<5;k++){
+    const tint=level===1&&k>2?0xd6e6f0:col.set(leaf).multiplyScalar(.48+rand()*.65+k*.11).getHex()
+    add(trees,x,h*(.38+k*.134),z,h*(.42-.06*k),h*.38,h*(.42-.06*k),tint,0,k*.74)
+   }
+   add(stones,x+h*.13,.012,z+h*.2,h*.34,.016,h*.77,level===1?0xa2b9cc:0x60432e,0,.42)
+  }
+  for(let j=0;j<390;j++){
+   let a=rand()**3+.08
+   add(stones,side*(5.2+rand()*6),a*.18,12-rand()*104,a*1.6,a,a*1.2,j%3?leaf:0x82736c,0,j)
+  }
+  for(let j=0;j<28;j++){
+   let z=10-j*4
+   add(boxes,side*5.4,.43,z,.14,.9,.14,0xe1dcd3)
+   add(boxes,side*5.4,.75,z,.16,.17,.16,0xff5b19)
+   if(j%7<4)add(boxes,side*5.4,.54,z-2,.14,.24,4.1,0x9fa4a7)
+  }
+ }
+ for(let j=0;j<30;j++){
+  add(boxes,0,.02,10-j*4,.105,.012,1.84,0xffdb82)
+  for(let s of [-1,1])add(boxes,s*4.69,.021,10-j*4,.1,.01,4,0xe9e4cd)
+ }
+ woods.forEach(finish)
+ const image=document.createElement('canvas');image.width=image.height=512
+ const m=image.getContext('2d')
+ m.fillStyle='#'+road.toString(16);m.fillRect(0,0,512,512)
+ for(let i=0;i<43000;i++){
+  m.fillStyle=i%2?'#ffffff19':'#00000025';m.fillRect(rand()*512,rand()*512,rand()*3,rand()*4)
+ }
+ for(let k of [48,176,318,455]){
+  let g=m.createLinearGradient(k-23,0,k+23,0)
+  g.addColorStop(0,'transparent');g.addColorStop(.5,'#100f1d2c');g.addColorStop(1,'transparent')
+  m.fillStyle=g;m.fillRect(k-23,0,46,512)
+ }
+ const tex=new T.CanvasTexture(image);tex.colorSpace=T.SRGBColorSpace;tex.wrapT=T.RepeatWrapping;tex.repeat.y=14
+ const deck=new T.Mesh(new T.PlaneGeometry(10.1,140),new T.MeshLambertMaterial({map:tex}))
+ deck.rotation.x=-Math.PI/2;deck.position.z=-50;scene.add(deck)
+ for(let j=-4;j<=4;j++){
+  const mountain=new T.Mesh(new T.ConeGeometry(24,24+rand()*24,7),new T.MeshLambertMaterial({color:0x706480}))
+  mountain.position.set(j*16,-2,-64-rand()*16);scene.add(mountain)
+ }
+ function mesh(parent,geo,tint,x,y,z,w,h,d,alpha=1){
+  let o=new T.Mesh(geo,new T.MeshBasicMaterial({color:tint,transparent:alpha<1,opacity:alpha,depthWrite:alpha===1}))
+  o.position.set(x,y,z);o.scale.set(w,h,d);parent.add(o);return o
+ }
+ function sign(parent,text,x,y,w,h,bg){
+  let b=document.createElement('canvas');b.width=512;b.height=224
+  let a=b.getContext('2d');a.fillStyle=bg;a.roundRect(3,3,506,218,27);a.fill()
+  a.textAlign='center';a.textBaseline='middle';a.font='1000 162px Arial';a.lineWidth=16;a.strokeStyle='#11162c';a.strokeText(text,256,118,464);a.fillStyle='white';a.fillText(text,256,118,464)
+  let map=new T.CanvasTexture(b);map.colorSpace=T.SRGBColorSpace
+  let obj=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false,fog:false}))
+  obj.position.set(x,y,.28);obj.scale.set(w,h,1);obj.renderOrder=4;parent.add(obj);return obj
+ }
+ const props=[]
+ function prop(at,x){
+  const group=new T.Group();scene.add(group);group.position.x=x;props.push({at,group});return group
+ }
+ gates.forEach((pair,i)=>{
+  let group=prop(i+.68,0)
+  pair.forEach((v,j)=>{
+   let x=j?2.44:-2.44,tint=j?0xff5b21:0x0088ff
+   mesh(group,cube,tint,x,1.58,0,4.76,3.16,.12,.53)
+   for(let k of [-1,1])mesh(group,cube,tint,x+2.36*k,1.65,0,.12,3.3,.2)
+   mesh(group,cube,0xfff6d8,x,3.19,0,4.8,.09,.17)
+   sign(group,v<0?'×'+(-v):'+'+v,x,1.84,4.5,2.15,'#0000')
+  })
+ })
+ let rivals
+ encounters.forEach(e=>{
+  let o=prop(e.at,(e.lane||0)*2.46)
+  if(e.kind==='spin'){
+   let blade=new T.Group();o.add(blade);blade.position.y=1.48
+   mesh(o,cube,0x492836,0,.76,0,.25,1.52,.35)
+   for(let j=0;j<4;j++){
+    let arm=new T.Group();blade.add(arm);arm.rotation.z=j*Math.PI/2
+    mesh(arm,cube,0xff2535,0,.79,0,.42,1.45,.26)
+    mesh(arm,cube,0xffeed5,0,1.18,0,.44,.23,.28)
+   }
+   mesh(blade,orb,0xffb000,0,0,.1,.8,.8,.8);sign(o,'−20%',0,3.5,2.8,1.2,'#a91233')
+   o.userData.spin=blade
+  }else if(e.kind==='wall'){
+   for(let row=0;row<5;row++)for(let j=-1;j<=1;j++)mesh(o,cube,row%2?0xc45831:0xe57942,j*1.07+.14*(row%2),.26+row*.5,0,1.03,.46,.5)
+   sign(o,'+18',0,2.76,2.8,1.3,'#84301e')
+  }else if(e.kind==='gold'){
+   let ring=mesh(o,new T.TorusGeometry(.89,.175,10,36),0xffba13,0,1.42,0,1,1,1)
+   o.userData.coin=ring;sign(o,'+'+e.value,0,1.46,2.1,.97,'#e68600')
+  }else{
+   rivals=o;sign(o,String(e.value),0,3.1,3,1.4,'#dc1654')
+  }
+ })
+ const line=prop(finishAt,0)
+ for(let j=0;j<16;j++)for(let k=0;k<2;k++)mesh(line,cube,(j+k)%2?0xffffff:0x141827,(j-7.5)*.62,.04,k*.62,.62,.03,.62)
+ sign(line,'FINISH',0,4,6,2,'#192b42')
+ const joints=batch(orb,2200),armor=batch(cube,1100),shade=batch(orb,200,new T.MeshBasicMaterial({transparent:true,opacity:.34,depthWrite:false}))
+ function soldier(x,z,angle,s,red,lean){
+  const shirt=red?0xe3215b:0x168aff,helmet=red?0xff4374:0x36bbff,dark=0x18233b
+  const swing=Math.sin(angle),lift=.06*Math.abs(swing)
+  function part(o,a,b,f,w,h,d,tint,rot=0){
+   add(o,x+(a+lean*b)*s,(b+lift)*s,z+f*s,w*s,h*s,d*s,tint,rot,0,-lean)
+  }
+  add(shade,x+.13*s,.05,z+.17*s,.9*s,.018,1.22*s,0x090b1d,0,.44)
+  part(joints,0,1.03,-.03,.61,.82,.44,shirt,-.17)
+  part(armor,0,1.06,.17,.43,.56,.23,dark,-.17)
+  part(armor,0,1.12,.31,.29,.09,.04,red?0xff4466:0xb9ff39)
+  part(joints,0,1.53,-.14,.43,.49,.46,dark)
+  part(joints,0,1.66,-.14,.56,.4,.59,helmet)
+  part(armor,0,1.75,-.13,.09,.16,.49,0xf0fdff)
+  for(let side of [-1,1]){
+   let q=side*swing,r=.54*q,knee=.35+.55*q
+   let y=.74-.4*Math.cos(r),f=-.4*Math.sin(r)
+   part(joints,.14*side,(.74+y)/2,f/2,.24,.54,.24,0x354965,r)
+   part(joints,.14*side,y-.17*Math.cos(knee),f+.17*Math.sin(knee),.18,.44,.19,dark,-knee)
+   part(armor,.14*side,y-.31*Math.cos(knee)+.06,f+.31*Math.sin(knee)-.05,.2,.15,.32,dark)
+   part(joints,.35*side,1.09,.2*q,.21,.46,.22,shirt,-q*.92)
+   part(joints,.35*side,.91+.1*q,.33*q-.12,.18,.43,.18,dark,1.15-q*.56)
+  }
+ }
+ function render({t,x,aim,state,step,hit,rotor,flash}){
+  const dist=t*9
+  woods.forEach(o=>o.position.z=dist%80)
+  tex.offset.y=dist/10
+  camera.position.set(x*1.75,6.65+.025*Math.sin(t*14),9.45)
+  camera.lookAt(x*1.12,1,-5.1)
+  camera.fov=54+Math.max(0,1-(t-flash)*3)*3;camera.updateProjectionMatrix()
+  for(let {at,group} of props){
+   let delay=at*speed-t
+   group.position.z=-delay*9
+   group.visible=delay>0&&delay<4.35
+   if(group.userData.spin){
+    let r=rotor({at});group.position.x=r.center*4.4;group.userData.spin.rotation.z=r.theta*2
+   }
+   if(group.userData.coin)group.userData.coin.rotation.y=Math.sin(t*4)*.92
+  }
+  joints.count=armor.count=shade.count=0
+  let count=Math.min(125,state),size=Math.min(1.12,4.15/Math.sqrt(count))
+  for(let i=0;i<count;i++){
+   const angle=i*2.4,r=Math.sqrt(i)*size*.62
+   soldier(x*3.64+Math.cos(angle)*r,.55+Math.sin(angle)*r*.86,t*14+i*2,size,false,(aim-x)*.1)
+  }
+  if(rivals.visible)for(let i=0;i<18;i++)soldier(rivals.position.x+(i%6-2.5)*.57,rivals.position.z-Math.floor(i/6)*.79,t*15+i,.85,true,0)
+  for(let o of [joints,armor,shade])finish(o)
+  R.render(scene,camera)
+ }
+ return {element:R.domElement,render,dispose(){
+  const resources=new Set()
+  scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry&&!o.isSprite)resources.add(o.geometry);if(o.material){resources.add(o.material);if(o.material.map)resources.add(o.material.map)}})
+  for(let o of resources)o.dispose()
+ }}
+}
