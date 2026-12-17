@@ -1,0 +1,12 @@
+import {readFileSync,writeFileSync} from 'node:fs'
+const read=name=>readFileSync(name,'utf8')
+const moduleURL=source=>'data:text/javascript;base64,'+Buffer.from(source).toString('base64')
+const three=read(process.argv[2]||'node_modules/three/build/three.module.min.js')
+const scene=read('forest.mjs').replace('./three.module.js',moduleURL(three))
+const html=read('index.html').replace('./forest.mjs',moduleURL(scene))
+ .replace(/<a id=compare .*?<\/a>/,'<span id=compare hidden></span>')
+ .replace(/<button onclick="location.href=.*?Classic<\/button>/,'')
+ .replace('<title>Infinite Arcade','<title>Dead Highway')
+if(html.includes('/classic.html"')||html.includes("import('./"))throw Error('External dependency')
+new Function(html.split('<script>')[1].split('</script>')[0])
+writeFileSync(process.argv[3]||'Dead-Highway.html',html)
