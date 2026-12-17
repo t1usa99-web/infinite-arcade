@@ -31,3 +31,23 @@ try{
  assert.equal((await fetch(base+'/test.mjs')).status,404)
  console.log('Server checks passed')
 }finally{server.close()}
+import vm from 'node:vm'
+const noop=()=>{}
+const ctx=new Proxy({createLinearGradient:()=>({addColorStop:noop})},{get:(t,k)=>t[k]??noop})
+const elements={}
+const el=k=>elements[k]??={style:{},addEventListener:noop,setAttribute:noop,getContext:()=>ctx,replaceChildren:noop,insertAdjacentHTML:noop}
+let tick,clock=0
+const world=vm.createContext({document:{querySelector:el,createElement:el,addEventListener:noop},performance:{now:()=>clock},requestAnimationFrame:f=>tick=f,cancelAnimationFrame:noop,location:{hash:''},structuredClone})
+const sim=s=>vm.runInContext(s,world)
+sim(code)
+for(let l=0;l<3;l++){
+ sim('level='+l+';init();run.steer(-.65);run.toggle();run.toggle()')
+ for(let i=0;i<400&&sim('won===null');i++){
+  let step=Math.min(4,Number(el('#status').textContent.split('·')[1].split('/')[0]))
+  let choice=sim('apply(state,levels[level]['+step+'][0])>apply(state,levels[level]['+step+'][1])?-.72:.72')
+  let seconds=(i+1)*.05, speed=3.25-l*.26
+  for(let h of [2.18,4.18])if(seconds<=h*speed&&seconds>h*speed-.6)choice=Math.sin(h*speed*2.4+(h-2.18)*.85)>0?-.78:.78
+  world.runChoice=choice;sim('run.steer(runChoice)');tick(clock+=50)
+ }
+ console.log('Timed finish',l+1,sim('state'));assert(sim('won'))
+}
