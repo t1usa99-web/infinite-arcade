@@ -41,25 +41,38 @@ const world=vm.createContext({document:{querySelector:el,createElement:el,addEve
 const sim=s=>vm.runInContext(s,world)
 sim(code)
 for(let l=0;l<3;l++){
- sim('level='+l+';init();run.steer(-.65);run.toggle();run.toggle()')
- for(let i=0;i<480&&sim('won===null');i++){
-  let step=Math.min(4,Number(el('#status').textContent.split('·')[1].split('/')[0]))
-  let choice=sim('apply(state,levels[level]['+step+'][0])>apply(state,levels[level]['+step+'][1])?-.72:.72')
-  let seconds=(i+1)*.05, speed=3.25-l*.26
-  const side=l===1?1:-1
-  for(const [at,lane] of [[1.18,side],[2.18,-side],[3.18,-side],[4.18,side],[5.25,side],[5.84,-side]]){
-   if(seconds<=at*speed+.05&&seconds>at*speed-.75)choice=.58*lane
+ const events=sim('schedule('+l+')')
+ const gates=levels[l]
+ assert.equal(events.length,30)
+ assert.equal(events.filter(e=>e.kind==='enemy').length,10)
+ assert.equal(events.filter(e=>e.kind==='spin').length,6)
+ const route=[...events,...gates.map((pair,i)=>({pair,at:3+i*12}))].sort((a,b)=>a.at-b.at)
+ assert(route.every((e,i)=>e.at===3+i*4))
+ for(const lane of [0,-1,1]){
+  sim('level='+l+';init();run.steer(-.65)')
+  const start=clock
+  assert.match(el('#status').textContent,/3:00/)
+  for(let second=1;second<=180;second++){
+   if(second===74){
+    sim('run.toggle()')
+    clock+=17000
+    assert.equal(el('#undo').textContent,'Resume')
+    sim('run.toggle()')
+   }
+   let e=route.find(e=>e.at>=second)
+   let n=sim('state')
+   let choice=1
+   if(e?.pair)choice=apply(n,e.pair[0])>apply(n,e.pair[1])?-1:1
+   else if(e?.kind==='spin')choice=(e.at+l)%5<2?-1:1
+   else if(e)choice=e.kind==='enemy'||(e.kind==='crew'&&n<=e.value)?-e.lane:e.lane
+   world.choice=(lane||choice)*.62
+   sim('run.steer(choice)')
+   for(let frame=0;frame<4;frame++)tick(clock+=250)
+   if(second<180)assert.equal(sim('won'),null)
   }
-  world.runChoice=choice;sim('run.steer(runChoice)');tick(clock+=50)
+  assert.equal(clock-start,197000)
+  assert.match(el('#status').textContent,/0:00.*15\/15/)
+  console.log('Course',l+1,'lane',lane,'score',sim('state'),'win',sim('won'))
+  assert.equal(sim('won'),lane===0)
  }
- console.log('Timed finish',l+1,sim('state'));assert(sim('won'))
-}
-
-for(let l=0;l<3;l++)for(const lane of [-1,1]){
- sim('level='+l+';init()')
- world.lane=lane
- sim('run.steer(lane*.56)')
- for(let i=0;i<470&&sim('won===null');i++)tick(clock+=50)
- assert.equal(sim('won'),false,'level '+l+' lane '+lane+' score '+sim('state'))
- console.log('Single lane loss',lane,sim('state'))
 }

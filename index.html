@@ -35,12 +35,28 @@
 <section><div id=mobileBar><button onclick="change()">Next game</button><button onclick="location.href=document.querySelector('#compare').href">Classic</button><button id=audioMini onclick="document.querySelector('#sound').click()">Sound</button></div><article><div style="padding:40% 10%;text-align:center;font-weight:800">Loading course…</div></article><footer><button id=reset>↻ Retry</button><span id=status></span><button id=undo>Undo</button></footer></section></main>
 <script>
 const $=s=>document.querySelector(s), board=$('article')
-const levels=[
-[[8, -2],[-3,12],[21,-2],[-2,45],[60,-3]],
-[[-3,14],[25,-2],[-2,42],[80,-3],[-2,280]],
-[[19,-4],[-2,25],[50,-2],[-3,100],[300,-2]]
-]
-const targets=[520,620,720]
+const finishAt=180
+const gateAt=i=>3+12*i
+const levels=Array.from({length:3},(_,l)=>[
+ [8,12],[12,6],[25,-2],[18,12],[10,24],[30,15],[-2,85],[20,34],
+ [30,45],[50,25],[320,-2],[50,30],[30,65],[80,45],[60,110]
+].map((pair,i)=>(l+i*7)%5<2?[...pair].reverse():pair))
+const targets=[1000,1150,1300]
+function schedule(l){
+ const events=[]
+ for(let i=0;i<15;i++){
+  const at=gateAt(i),lane=((i*7+l*3)%11<5?-1:1)
+  const other=(i+l)%3===1?-lane:lane
+  const kind=['gold','spin','wall','spin','gold'][i%5]
+  const rival=i%3===2
+  const early=i%2===0
+  const value=[45,145,290,610,880][Math.floor(i/3)]+l*15
+  events.push({at:at+(early?4:8),kind:rival?'crew':'enemy',lane,value,hint:'DODGE RED  −15%'})
+  events.push({at:at+(early?8:4),kind,lane:other,value:kind==='wall'?18:10+i*2,
+   hint:kind==='spin'?'DODGE THE ROTOR':kind==='wall'?'BREAK THE WALL  +18':'COLLECT GOLD  +'+(10+i*2)})
+ }
+ return events.sort((a,b)=>a.at-b.at)
+}
 const puzzles=[[[0,1,2,0],[1,2,0,1],[2,0,1,2],[],[]],[[2,0,3,1],[0,3,1,2],[3,1,2,0],[1,2,0,3],[],[]],[[3,1,0,2],[2,0,1,3],[1,3,2,0],[0,2,3,1],[],[]]]
 const games=['Gate Rush','Color Stack']
 let mode,level,state,historyList,won,locked=false
@@ -159,7 +175,7 @@ function mount(){
  canvas.setAttribute('aria-label','Gate Rush track. Drag or use left and right arrows to steer.')
  board.replaceChildren(canvas)
  let c=canvas.getContext('2d'),t=0,last=0,x=0,aim=0,step=0,hit=0,particles=[],msg='',flash=-1
- const speed=3.25-level*.26, gates=levels[level]
+ const speed=1, gates=levels[level]
  const pause=$('#undo')
  let phase='ready'
  const color=['#00c9ff','#ff3989']
@@ -179,8 +195,9 @@ function mount(){
  function update(){
   pause.disabled=phase==='ready'||phase==='done'
   pause.textContent=phase==='paused'?'Resume':'Pause'
-  $('#status').textContent='Level '+(level+1)+' · '+step+'/5 gates'
-  canvas.setAttribute('aria-label','Crew '+state+'. '+(step<5?'Left '+label(gates[step][0])+', right '+label(gates[step][1]):'Finish'))
+  const left=Math.ceil(finishAt-t)
+  $('#status').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' · '+step+'/'+gates.length+' gates'
+  canvas.setAttribute('aria-label','Crew '+state+'. '+(step<gates.length?'Left '+label(gates[step][0])+', right '+label(gates[step][1]):'Finish'))
  }
  function play(){
   phase='running';last=performance.now();update();raf=requestAnimationFrame(frame)
@@ -206,26 +223,19 @@ function mount(){
   for(let i=0;i<42;i++)particles.push({x:200+150*x,y:380,vx:Math.random()*440-220,vy:Math.random()*-340,col:i%2?col:'#fff',born:t})
  }
 
- const side=level===1?1:-1
- const encounters=[
-  {at:1.18,kind:'gold',lane:side,value:3,hint:'COLLECT GOLD  +3'},
-  {at:2.18,kind:'spin',hint:'DODGE THE ROTOR'},
-  {at:3.18,kind:'wall',lane:-side,value:18,hint:'BREAK THE WALL  +18'},
-  {at:4.18,kind:'spin',hint:'DODGE THE ROTOR'},
-  {at:5.25,kind:'crew',lane:side,value:[240,410,500][level],hint:'PASS A SMALLER CREW'},
-  {at:5.84,kind:'gold',lane:-side,value:35,hint:'FINAL SPRINT  +35'}
- ]
- const finishAt=6.24
- let bonus=0,rotors=0
- function rotor(e){
-  const theta=(t-e.at*speed)*2.15+(e.at<3?.95:-.95)*side
+ const encounters=schedule(level)
+ let bonus=0,rotors=0,dodges=0
+ function rotor(e,when=t){
+  const theta=(when-e.at)*1.45+((e.at+level)%5<2?.95:-.95)
   return {center:Math.sin(theta)*.52,theta}
  }
  function resolve(e){
   let delta=0
   const aligned=Math.abs(x-e.lane*.56)<.39
-  if(e.kind==='spin'){
-   if(Math.abs(x-rotor(e).center)<.32)delta=-Math.ceil(state*.2)
+  if(e.kind==='enemy'){
+   if(aligned)delta=-Math.ceil(state*.15);else dodges++
+  }else if(e.kind==='spin'){
+   if(Math.abs(x-rotor(e,e.at).center)<.32)delta=-Math.ceil(state*.2)
    else rotors++
   }else if(aligned){
    if(e.kind==='gold')delta=e.value
@@ -236,34 +246,43 @@ function mount(){
    }
   }
   if(delta){
-   state+=delta
+   state=Math.max(1,state+delta)
    if(delta>0)bonus+=delta
    burst(delta>0?'+'+delta:String(delta),delta>0?'#ffde32':'#ff5066')
-  }else if(e.kind==='spin')burst('CLEAR','#59ebff')
+  }else if(e.kind==='spin'||e.kind==='enemy')burst('CLEAR','#59ebff')
   update()
  }
  function hint(){
   let e=encounters[hit]
+  if(step<gates.length&&(!e||gateAt(step)<e.at))return 'PICK A GATE'
   if(!e)return 'FINISH'
   if(e.kind==='crew')return state>e.value?'JOIN PINK  +'+Math.round(e.value*.16):'AVOID PINK  −15%'
   return e.hint
  }
  function frame(now){
-  let dt=Math.min(.06,(now-last)/1000);last=now;t+=dt
+  const elapsed=Math.max(0,(now-last)/1000);last=now
+  const dt=Math.min(elapsed,finishAt-t)
+  const before=Math.ceil(finishAt-t)
+  t+=dt
+  if(Math.ceil(finishAt-t)!==before)update()
   x+=(aim-x)*(1-Math.exp(-12*dt))
-  if(step<5&&t>=(step+.68)*speed){
+  while(true){
+    const nextGate=step<gates.length?gateAt(step):Infinity
+    const nextEvent=encounters[hit]?.at??Infinity
+    if(t<Math.min(nextGate,nextEvent))break
+    if(nextEvent<nextGate){resolve(encounters[hit++]);continue}
    let v=gates[step++][+(x>=0)]
    state=apply(state,v);burst(label(v),'#ceff44');update()
   }
-  if(hit<encounters.length&&t>=encounters[hit].at*speed)resolve(encounters[hit++])
+  
   paint()
-  if(t>=(finishAt+.08)*speed){
+  if(t>=finishAt){
    phase='done';won=state>=targets[level];update()
 
-   const best=Math.max(state,Number(read('bestRush2'+level))||0)
-   save('bestRush2'+level,best)
+   const best=Math.max(state,Number(read('bestRush180'+level))||0)
+   save('bestRush180'+level,best)
    notes(won?[523,659,784,1047,1318]:[330,247,196])
-   board.insertAdjacentHTML('beforeend','<div id=result><small>COURSE '+(level+1)+' / 3</small>'+(won?'Finish line!':'Try another route')+'<strong>'+state+'</strong><small>GOAL '+targets[level]+' / BEST '+best+'</small><small>BONUS +'+bonus+' · DODGED '+rotors+'/2</small><button id=again>'+(won?(level===2?'Play Color Stack':'Next level'):'Try again')+'</button></div>')
+   board.insertAdjacentHTML('beforeend','<div id=result><small>COURSE '+(level+1)+' / 3</small>'+(won?'Finish line!':'Try another route')+'<strong>'+state+'</strong><small>GOAL '+targets[level]+' / BEST '+best+'</small><small>BONUS +'+bonus+' · DODGED '+(rotors+dodges)+'/16</small><button id=again>'+(won?(level===2?'Play Color Stack':'Next level'):'Try again')+'</button></div>')
    if(won)for(let j=0;j<58;j++){
     let piece=document.createElement('i')
     piece.style.cssText='left:'+Math.random()*100+'%;background:'+['#ceff51','#ff458a','#59ecff','#fff'][j%4]+';animation-delay:'+Math.random()*.85+'s'
@@ -280,12 +299,12 @@ function mount(){
     c.setTransform(2,0,0,2,0,0)
     box(12,12,376,39,13,'#0b1428e8')
     word('CREW '+state,77,37,17,'#cbff55')
-    word('GOAL '+targets[level],319,37,17)
+    word('GOAL '+targets[level],319,37,16)
     box(143,28,114,7,4,'#46516c')
     box(143,28,Math.min(114,114*t/(finishAt*speed)),7,4,'#bcff38')
     if(phase==='ready'){
      box(80,61,240,28,14,'#0b1428de')
-     word(['TIMBER PASS','FROST RIDGE','DUSK VALLEY'][level]+'  /  BEST '+(Number(read('bestRush2'+level))||0),200,80,13)
+     word(['TIMBER PASS','FROST RIDGE','DUSK VALLEY'][level]+'  /  BEST '+(Number(read('bestRush180'+level))||0),200,80,13)
     }
     particles=particles.filter(o=>t-o.born<.7)
     for(let o of particles){
@@ -297,7 +316,7 @@ function mount(){
      word(msg,200,y+2,34,'#0e1425');word(msg,200,y,34)
     }
     box(56,610,288,40,18,'#0b1428ec')
-    word(phase==='ready'?'TAP A SIDE TO RUN':phase==='paused'?'PAUSED':step===hit&&step<5?'PICK A GATE':hint(),200,636,17,'#ceff51')
+    word(phase==='ready'?'TAP A SIDE TO RUN':phase==='paused'?'PAUSED':hint(),200,636,17,'#ceff51')
     return
    }catch(err){console.error(err);view.element.remove();view.dispose();view=null;document.body.classList.remove('forest');canvas.height=1120}
   }
@@ -361,8 +380,8 @@ function mount(){
   }
   let finish=speed*finishAt-t
   if(finish<6&&finish>-.32)for(let j=0;j<3;j++)for(let k=0;k<16;k++)strip(finish+j*.064,.065,k*20-160,k*20-140,(k+j)%2?'white':'#171035')
-  for(let i=4;i>=step;i--){
-   let z=(i+.68)*speed-t
+  for(let i=gates.length-1;i>=step;i--){
+   let z=gateAt(i)-t
    if(z>5.9)continue
    let p=scale(z)
    c.save();c.translate(200,160+244*p);c.scale(p,p)
@@ -377,7 +396,7 @@ function mount(){
   }
 
   const event=encounters[hit]
-  if(event&&event.at*speed-t<speed*.54&&(hit>=5||step>hit)){
+  if(event&&event.at-t<=4){
    const z=event.at*speed-t,p=scale(z)
    const center=event.kind==='spin'?rotor(event).center:event.lane*.56
    c.save();c.translate(200+center*150*p,160+244*p);c.scale(p,p)
@@ -406,7 +425,7 @@ function mount(){
      let sprite=runnerPose((Math.floor(t*39)+j*3+k)%16,true)
      if(sprite)c.drawImage(sprite,-64+k*25,-90+j*24,28,40)
     }
-    box(-63,-136,126,37,12,'#b10d50');word('PINK '+event.value,0,-110,21)
+    box(-63,-136,126,37,12,'#b10d50');word(event.kind==='enemy'?'−15%':'PINK '+event.value,0,-110,21)
    }
    c.restore()
   }
@@ -423,20 +442,20 @@ function mount(){
   }
   if(phase==='ready'){
    box(94,72,212,28,14,'#161136dc')
-   word(sky[0].toUpperCase()+'  /  BEST '+(Number(read('bestRush2'+level))||0),200,91,12)
+   word(sky[0].toUpperCase()+'  /  BEST '+(Number(read('bestRush180'+level))||0),200,91,12)
   }
   box(14,14,372,48,18,'#161136e8')
   word('CREW  '+state,83,45,19,'#ccff51');word('GOAL  '+targets[level],312,45,18)
-  for(let j=0;j<5;j++)box(151+j*20,34,16,7,3,j<step?'#ceff45':'#ffffff42')
+  for(let j=0;j<5;j++)box(151+j*20,34,16,7,3,j*3<step?'#ceff45':'#ffffff42')
   particles=particles.filter(o=>t-o.born<.75)
   for(let o of particles){let age=t-o.born;box(o.x+age*o.vx,o.y+age*o.vy+360*age*age,o.brick?17:5,8,2,o.col)}
   if(t-flash<.75)word(msg,200,317-(t-flash)*80,36,'#fff')
   box(44,485,312,49,22,'#151135ed')
-  word(phase==='ready'?'◀  TAP A SIDE TO RUN  ▶':phase==='paused'?'PAUSED':step===hit&&step<5?'PICK A GATE':hint(),200,516,18,'#ceff51')
+  word(phase==='ready'?'◀  TAP A SIDE TO RUN  ▶':phase==='paused'?'PAUSED':hint(),200,516,18,'#ceff51')
  }
  if(engine){
   try{
-   view=engine(level,gates,encounters,speed,finishAt)
+   view=engine(level,gates,encounters,speed,finishAt,gateAt)
    document.body.classList.add('forest')
    board.prepend(view.element)
    canvas.height=1422
@@ -463,7 +482,7 @@ function draw(keep=false){
  save('level'+mode,level)
  $('h1').textContent=games[mode]
  $('#label').textContent='INSTANT PLAY   /   0'+(mode+1)
- $('p').textContent=mode?'Tap a stack, then an empty tube or matching top. Group each color.':'Drag or use ← → to steer. Grab gold, smash bricks, dodge rotors. Recruit smaller pink crews. Reach '+targets[level]+' crew.'
+ $('p').textContent=mode?'Tap a stack, then an empty tube or matching top. Group each color.':'Drag or use ← → to steer. Three minutes, 15 gates. Dodge red squads and rotors. Recruit smaller pink crews. Reach '+targets[level]+' crew.'
  $('#next').textContent='Next · '+games[1-mode]+' ↑'
  $('#star').textContent=read('fav'+mode)==='1'?'★':'☆'
  $('#status').textContent='Level '+(level+1)+' / 3 · '+historyList.length+' moves'

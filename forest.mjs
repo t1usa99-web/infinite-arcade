@@ -1,6 +1,6 @@
 import * as T from './three.module.js'
 let renderer
-export function forest(level,gates,encounters,speed,finishAt){
+export function forest(level,gates,encounters,speed,finishAt,gateAt){
  const R=renderer??=new T.WebGLRenderer({antialias:false,alpha:false,powerPreference:'high-performance'})
  R.setSize(540,960,false)
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,9/16,.1,125)
@@ -80,8 +80,8 @@ export function forest(level,gates,encounters,speed,finishAt){
   o.position.set(x,y,z);o.scale.set(w,h,d);parent.add(o);return o
  }
  function sign(parent,text,x,y,w,h,bg){
-  let b=document.createElement('canvas');b.width=512;b.height=224
-  let a=b.getContext('2d');a.fillStyle=bg;a.roundRect(3,3,506,218,27);a.fill()
+  let b=document.createElement('canvas');b.width=256;b.height=112
+  let a=b.getContext('2d');a.scale(.5,.5);a.fillStyle=bg;a.roundRect(3,3,506,218,27);a.fill()
   a.textAlign='center';a.textBaseline='middle';a.font='1000 162px Arial';a.lineWidth=16;a.strokeStyle='#11162c';a.strokeText(text,256,118,464);a.fillStyle='white';a.fillText(text,256,118,464)
   let map=new T.CanvasTexture(b);map.colorSpace=T.SRGBColorSpace
   let obj=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false,fog:false}))
@@ -92,7 +92,7 @@ export function forest(level,gates,encounters,speed,finishAt){
   const group=new T.Group();scene.add(group);group.position.x=x;props.push({at,group});return group
  }
  gates.forEach((pair,i)=>{
-  let group=prop(i+.68,0)
+  let group=prop(gateAt(i),0)
   pair.forEach((v,j)=>{
    let x=j?2.44:-2.44,tint=j?0xff5b21:0x0088ff
    mesh(group,cube,tint,x,1.58,0,4.76,3.16,.12,.53)
@@ -101,7 +101,7 @@ export function forest(level,gates,encounters,speed,finishAt){
    sign(group,v<0?'×'+(-v):'+'+v,x,1.84,4.5,2.15,'#0000')
   })
  })
- let rivals
+ const rivals=[]
  encounters.forEach(e=>{
   let o=prop(e.at,(e.lane||0)*2.46)
   if(e.kind==='spin'){
@@ -121,7 +121,9 @@ export function forest(level,gates,encounters,speed,finishAt){
    let ring=mesh(o,new T.TorusGeometry(.89,.175,10,36),0xffba13,0,1.42,0,1,1,1)
    o.userData.coin=ring;sign(o,'+'+e.value,0,1.46,2.1,.97,'#e68600')
   }else{
-   rivals=o;sign(o,String(e.value),0,3.1,3,1.4,'#dc1654')
+   o.userData.enemy=e.kind==='enemy'
+   rivals.push(o)
+   sign(o,o.userData.enemy?'−15%':String(e.value),0,3.1,3,1.4,o.userData.enemy?'#c92a13':'#dc1654')
   }
  })
  const line=prop(finishAt,0)
@@ -136,16 +138,17 @@ export function forest(level,gates,encounters,speed,finishAt){
  finish(marks)
  const joints=batch(orb,2200),armor=batch(cube,1100),shade=batch(orb,200,new T.MeshBasicMaterial({transparent:true,opacity:.34,depthWrite:false}))
  function soldier(x,z,angle,s,red,lean){
-  const shirt=red?0xe3215b:0x168aff,helmet=red?0xff4374:0x36bbff,dark=0x18233b
+  const shirt=red===2?0xff3012:red?0xe3215b:0x168aff,helmet=red===2?0xff3512:red?0xff4374:0x36bbff,dark=0x18233b
   const swing=Math.sin(angle),lift=.06*Math.abs(swing)
   function part(o,a,b,f,w,h,d,tint,rot=0){
-   add(o,x+(a+lean*b)*s,(b+lift)*s,z+f*s,w*s,h*s,d*s,tint,rot,0,-lean)
+   add(o,x+(a+lean*b)*s,(b+lift)*s,z+(red?-f:f)*s,w*s,h*s,d*s,tint,red?-rot:rot,0,-lean)
   }
   add(shade,x+.13*s,.05,z+.17*s,.9*s,.018,1.22*s,0x090b1d,0,.44)
   part(joints,0,1.03,-.03,.61,.82,.44,shirt,-.17)
   part(armor,0,1.06,.17,.43,.56,.23,dark,-.17)
   part(armor,0,1.12,.31,.29,.09,.04,red?0xff4466:0xb9ff39)
   part(joints,0,1.53,-.14,.43,.49,.46,dark)
+  if(red)part(armor,0,1.54,-.36,.37,.1,.05,0xffde85)
   part(joints,0,1.66,-.14,.56,.4,.59,helmet)
   part(armor,0,1.75,-.13,.09,.16,.49,0xf0fdff)
   for(let side of [-1,1]){
@@ -171,7 +174,7 @@ export function forest(level,gates,encounters,speed,finishAt){
   camera.fov=54+Math.max(0,1-(t-flash)*3)*3;camera.updateProjectionMatrix()
   for(let {at,group} of props){
    let delay=at*speed-t
-   group.position.z=-delay*9
+   group.position.z=-delay*(group.userData.enemy?11:9)
    group.visible=delay>0&&delay<5.7
    if(group.userData.spin){
     let r=rotor({at});group.position.x=r.center*4.4;group.userData.spin.rotation.z=r.theta*2
@@ -184,7 +187,10 @@ export function forest(level,gates,encounters,speed,finishAt){
    const angle=i*2.4,r=Math.sqrt(i)*size*.62
    soldier(x*3.33+Math.cos(angle)*r,.55+Math.sin(angle)*r*.86,t*14+i*2,size,false,(aim-x)*.1)
   }
-  if(rivals.visible)for(let i=0;i<18;i++)soldier(rivals.position.x+(i%6-2.5)*.57,rivals.position.z-Math.floor(i/6)*.79,t*15+i,.85,true,0)
+  for(const squad of rivals)if(squad.visible){
+   const rows=squad.userData.enemy?4+level:3
+   for(let i=0;i<rows*6;i++)soldier(squad.position.x+(i%6-2.5)*.57,squad.position.z-Math.floor(i/6)*.79,t*15+i,.85,squad.userData.enemy?2:1,0)
+  }
   for(let o of [joints,armor,shade])finish(o)
   R.render(scene,camera)
  }
