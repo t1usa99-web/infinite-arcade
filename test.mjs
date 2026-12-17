@@ -43,11 +43,12 @@ sim(code)
 for(let l=0;l<3;l++){
  const events=sim('schedule('+l+')')
  const gates=levels[l]
- assert.equal(events.length,30)
+ assert.equal(events.length,29)
  assert.equal(events.filter(e=>e.kind==='enemy').length,10)
  assert.equal(events.filter(e=>e.kind==='spin').length,6)
  const route=[...events,...gates.map((pair,i)=>({pair,at:3+i*12}))].sort((a,b)=>a.at-b.at)
- assert(route.every((e,i)=>e.at===3+i*4))
+ assert.equal(route.at(-1).kind,"boss")
+ assert(route.slice(0,-1).every((e,i)=>e.at===3+i*4))
  for(const lane of [0,-1,1]){
   sim('level='+l+';init();run.steer(-.65)')
   const start=clock
@@ -64,10 +65,13 @@ for(let l=0;l<3;l++){
    let choice=1
    if(e?.pair)choice=apply(n,e.pair[0])>apply(n,e.pair[1])?-1:1
    else if(e?.kind==='spin')choice=(e.at+l)%5<2?-1:1
-   else if(e)choice=e.kind==='enemy'||(e.kind==='crew'&&n<=e.value)?-e.lane:e.lane
+   else if(e)choice=(e.kind==='crew'&&n<=e.value)?-e.lane:e.lane
    world.choice=(lane||choice)*.62
    sim('run.steer(choice)')
-   for(let frame=0;frame<4;frame++)tick(clock+=250)
+   for(let frame=0;frame<4;frame++){
+    if(!lane&&second>171)sim('run.steer('+(.58*Math.sin((second-172+(frame+1)/4)*1.45))+')')
+    tick(clock+=250)
+   }
    if(second<180)assert.equal(sim('won'),null)
   }
   assert.equal(clock-start,197000)

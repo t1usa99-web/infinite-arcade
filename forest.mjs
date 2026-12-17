@@ -103,6 +103,7 @@ export function forest(level,gates,encounters,speed,finishAt,gateAt){
  })
  const rivals=[]
  encounters.forEach(e=>{
+  if(e.max)return
   let o=prop(e.at,(e.lane||0)*2.46)
   if(e.kind==='spin'){
    let blade=new T.Group();o.add(blade);blade.position.y=1.48
@@ -136,7 +137,7 @@ export function forest(level,gates,encounters,speed,finishAt,gateAt){
   for(let k=0;k<3;k++)add(marks,-3.7+k*.8,.035,z+k*.64,6+rand()*3,.003,.18+rand()*.52,0x080923,0,-.53)
  }
  finish(marks)
- const joints=batch(orb,2200),armor=batch(cube,1100),shade=batch(orb,200,new T.MeshBasicMaterial({transparent:true,opacity:.34,depthWrite:false}))
+ const joints=batch(orb,2200),armor=batch(cube,1100),shade=batch(orb,400,new T.MeshBasicMaterial({transparent:true,opacity:.34,depthWrite:false}))
  function soldier(x,z,angle,s,red,lean){
   const shirt=red===2?0xff3012:red?0xe3215b:0x168aff,helmet=red===2?0xff3512:red?0xff4374:0x36bbff,dark=0x18233b
   const swing=Math.sin(angle),lift=.06*Math.abs(swing)
@@ -161,8 +162,9 @@ export function forest(level,gates,encounters,speed,finishAt,gateAt){
    part(joints,.35*side,.91+.1*q,.33*q-.12,.18,.43,.18,dark,1.15-q*.56)
   }
  }
+ const swarm=batch(rock,1100),glow=batch(cube,360,new T.MeshBasicMaterial())
  let prev=0,slow=0
- function render({t,x,aim,state,step,hit,rotor,flash}){
+ function render({fight,power,t,x,aim,state,step,hit,rotor,flash}){
   if(t-prev>.042)slow++
   prev=t
   if(slow===9){R.setSize(360,640,false);slow++}
@@ -191,7 +193,37 @@ export function forest(level,gates,encounters,speed,finishAt,gateAt){
    const rows=squad.userData.enemy?4+level:3
    for(let i=0;i<rows*6;i++)soldier(squad.position.x+(i%6-2.5)*.57,squad.position.z-Math.floor(i/6)*.79,t*15+i,.85,squad.userData.enemy?2:1,0)
   }
-  for(let o of [joints,armor,shade])finish(o)
+  swarm.count=glow.count=0
+  if(fight){
+   const {pos,boss,left,hp,on}=fight
+   const a=pos*3.33,z=boss?-6-left*1.7:-1-left*7
+   if(boss){
+    soldier(a,z,t*7,2.85,2,.04*Math.sin(t*5))
+    for(let side of [-1,1]){
+     add(swarm,a+side*1.13,3.35,z,1.25,1.24,1.36,0x472244)
+     add(glow,a+side*1.13,3.45,z+.57,.62,.15,.12,0xffac31)
+    }
+    add(glow,a,3,z+.65,.66,.66,.22,on?0xfff488:0xff5236,0,0,t*3)
+   }else for(let i=0;i<Math.ceil(hp);i++){
+    const u=a+((i*7%13)-6)*.39+.065*Math.sin(i+t*5)
+    const v=z-Math.floor(i/13)*.52+.13*Math.sin(i*17)
+    const y=.34+.07*Math.abs(Math.sin(t*14+i))
+    add(shade,u,.05,v,.42,.014,.56,0x130c29)
+    add(swarm,u,y,v,.39,.53,.36,i%3?0xce1638:0xff4921)
+    add(swarm,u,y+.32,v+.06,.39,.36,.38,0xff3726)
+    add(glow,u,y+.32,v+.24,.23,.055,.05,0xffde90)
+    for(let side of [-1,1])add(swarm,u+side*.09,.14,v+side*.1*Math.sin(t*16+i),.14,.28,.17,0x301932)
+   }
+   for(let j=0;j<2+power;j++){
+    const off=(j-(1+power)/2)*.26
+    for(let i=0;i<6;i++){
+     const p=(i/6+t*2.3+j*.036)%1
+     add(glow,x*3.33+off+(a-x*3.33)*p,.85+(boss?2.15:-.34)*p,z*p,.07,.08,.55,on?0x60ffff:0xffeb96,0,Math.atan((a-x*3.33)/z))
+    }
+    add(glow,a+off,.55+(boss?2.45:0)+.22*Math.sin(j+t*45),z+.72,.15,.42,.14,0xfff4ab,0,0,t*11+j)
+   }
+  }
+  for(let o of [joints,armor,shade,swarm,glow])finish(o)
   R.render(scene,camera)
  }
  return {element:R.domElement,render,dispose(){
