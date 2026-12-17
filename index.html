@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Infinite Arcade • Instant games</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:white;background:radial-gradient(ellipse at 48% 40%,#26203c,transparent 65%),#0d0c14;font:16px system-ui;min-height:100dvh}header,main,footer,nav{display:flex;align-items:center;justify-content:space-between}header{padding:18px 5%;border-bottom:1px solid #ffffff15;font-weight:900;letter-spacing:-1px;font-size:21px}b,small{color:#ccff51}header b{font:bold 35px Arial;vertical-align:middle}button{cursor:pointer;background:#262432;border:1px solid #ffffff22;border-radius:14px;color:white;font:bold 15px system-ui;padding:12px 18px}button:hover{filter:brightness(1.2)}main{max-width:960px;margin:auto;min-height:calc(100dvh - 90px);padding:18px;justify-content:space-evenly;gap:32px}aside{width:320px}small{font:bold 12px monospace;letter-spacing:2px}h1{font-size:clamp(46px,6vw,82px);line-height:.95;letter-spacing:-4px;margin:18px 0;font-style:italic;text-transform:uppercase}p,footer{color:#bcb8cd;line-height:1.55}nav{margin-top:32px;gap:12px}nav button:first-child,#again{background:#ccff51;color:#141222;flex:1}section{width:min(440px,54vh,100%);touch-action:pan-x}article{position:relative;aspect-ratio:4/5.6;background:#241948;border-radius:26px;overflow:hidden;box-shadow:0 24px 65px #0006;isolation:isolate}svg{width:100%;display:block}footer{margin-top:14px;font-size:14px}footer button{padding:8px 14px}.gate{position:absolute;top:36%;width:43%;height:16%;font:1000 clamp(26px,5vh,48px) system-ui;letter-spacing:-2px;text-shadow:0 3px #0003;border:3px solid #fff9;box-shadow:0 7px #0003,inset 0 -6px #0002;padding:0}.left{left:5%;background:#098af3ed}.right{right:5%;background:#f33b7aee}#result{position:absolute;inset:0;background:#100c26db;display:grid;place-content:center;text-align:center;font-size:30px;font-weight:900;gap:20px}.tubes{display:flex;flex-wrap:wrap;justify-content:center;gap:6%;position:absolute;inset:21% 6% 7%}.tube{width:24%;height:43%;border:3px solid #ffffff75;border-top:6px solid #ffffffa8;border-radius:8px 8px 32px 32px;display:flex;flex-direction:column-reverse;padding:4px;background:#ffffff10;overflow:hidden}.tube i{height:25%;border:1px solid #0002;border-radius:10px;color:#15112a;font:bold 20px system-ui;display:grid;place-items:center;box-shadow:inset 0 -4px #0002}.picked{transform:translateY(-12px);border-color:#ccff51}
+@media(max-width:740px){header{padding:7px 4%;font-size:17px}header button{padding:7px 12px}main{flex-direction:column;gap:10px;justify-content:center;min-height:0;padding:10px}aside,section{width:min(100%,calc((100dvh - 220px)/1.4),430px);min-width:min(100%,260px)}h1{font-size:30px;letter-spacing:-1px;margin:0}small{display:none}p{margin:4px 0;font-size:14px}nav{margin:0}nav button{padding:7px 10px}footer{margin-top:8px}}
+</style>
+<header><span><b>∞</b> Infinite Arcade</span><button id=share>Share ↗</button></header>
+<main><aside><small id=label></small><h1></h1><p></p><nav><button id=next></button><button id=star aria-label="Favorite game">☆</button></nav></aside>
+<section><article></article><footer><button id=reset>↻ Retry</button><span id=status></span><button id=undo>Undo</button></footer></section></main>
+<script>
+const $=s=>document.querySelector(s), board=$('article')
+const levels=[
+[[8, -2],[-3,12],[21,-2],[-2,45],[60,-3]],
+[[-3,14],[25,-2],[-2,42],[80,-3],[-2,280]],
+[[19,-4],[-2,25],[50,-2],[-3,100],[300,-2]]
+]
+const targets=[270,480,585]
+const puzzles=[[[0,1,2,0],[1,2,0,1],[2,0,1,2],[],[]],[[2,0,3,1],[0,3,1,2],[3,1,2,0],[1,2,0,3],[],[]],[[3,1,0,2],[2,0,1,3],[1,3,2,0],[0,2,3,1],[],[]]]
+const games=['Gate Rush','Color Stack']
+let mode,level,state,historyList,won,locked=false
+function read(k){try{return localStorage.getItem(k)}catch{}}
+function save(k,v){try{localStorage.setItem(k,v)}catch{}}
+function init(){
+ locked=false;historyList=[];state=mode?structuredClone(puzzles[level]):5;draw()
+}
+function route(){
+ let [name,n]=location.hash.slice(1).split('/')
+ mode=+(name==='stack');level=[1,2,3].includes(+n)?+n-1:0;init()
+}
+function link(m,l){return '#'+(m?'stack':'rush')+'/'+(l+1)}
+function change(){location.hash=link(1-mode,Number(read('level'+(1-mode)))||0)}
+onhashchange=route
+$('#next').onclick=change
+$('#reset').onclick=init
+$('#undo').onclick=()=>{if(historyList.length&&!locked){state=historyList.pop();draw()}}
+$('#star').onclick=()=>{save('fav'+mode,read('fav'+mode)==='1'?0:1);draw()}
+$('#share').onclick=async()=>{
+ let url=location.href.split('#')[0]+link(mode,level)
+ try{await navigator.clipboard.writeText(url);$('#share').textContent='Copied!';setTimeout(()=>$('#share').textContent='Share ↗',1500)}catch{prompt('Copy level link',url)}
+}
+let start,swiped=false
+board.onpointerdown=e=>{swiped=false;start=e.clientY}
+board.onpointerup=e=>{if(start-e.clientY>65){swiped=true;change()}}
+board.addEventListener("click",e=>{if(swiped&&e.detail)e.stopPropagation()},true)
+onkeydown=e=>{if(e.repeat)return;if(e.key==='ArrowUp')change();if(!mode&&['ArrowLeft','ArrowRight'].includes(e.key))choose(+(e.key==='ArrowRight'))}
+function apply(n,v){return v<0?n*-v:n+v}
+function choose(i){
+ if(locked||won!==null||mode)return
+ historyList.push(state);state=apply(state,levels[level][historyList.length-1][i]);locked=true
+ let a=$('#team').animate([{transform:'translate(0,0)'},{transform:'translate('+(i?90:-90)+'px,-147px) scale(.96)'}],{duration:280})
+ let current=historyList
+ a.onfinish=()=>{if(current===historyList){locked=false;draw()}}
+}
+function scene(){
+ let dots='',city='',step=historyList.length
+ for(let i=0;i<22;i++){
+ let x=i*21-15,y=75+(i*43)%78
+ city+='<rect x="'+x+'" y="'+y+'" width="26" height="135" fill="'+(i%2?'#814eba':'#653eaa')+'"/>'
+ for(let j=0;j<4;j++)city+='<path d="M'+(x+5)+' '+(y+9+j*13)+'h10" stroke="#ffc6de88" stroke-width="4"/>'
+ }
+ let count=Math.min(state,49)
+ for(let j=0;j<count;j++){
+ let row=Math.floor(Math.sqrt(j)),x=200+(j-row*row-row)*23,y=365+row*20
+ dots+='<use href="#bot" transform="translate('+x+' '+y+') scale('+(count<10?1.3:.92)+')"/>'
+ }
+ board.innerHTML=`<svg viewBox="0 0 400 560" xmlns="http://www.w3.org/2000/svg">
+ <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#6e43ec"/><stop offset=".34" stop-color="#ff9c85"/></linearGradient>
+ <g id="bot"><ellipse cy="14" rx="13" ry="5" fill="#19164277"/><path d="M-5 12V3H5V12M-10 6L-8 0H8L10 6" stroke="#82e900" stroke-width="6" stroke-linecap="round" fill="#82e900"/><rect x="-11" y="-19" width="22" height="19" rx="8" fill="#ceff42"/><rect x="-7" y="-15" width="14" height="8" rx="4" fill="#252149"/><path d="M-3 -12v2m6 -2v2" stroke="white" stroke-width="2"/></g></defs>
+ <rect width="400" height="560" fill="url(#sky)"/><circle cx="200" cy="137" r="71" fill="#ffdd94"/>${city}
+ <path d="M0 176H400V560H0" fill="#352568"/><path d="M141 147H259L510 560H-110Z" fill="#5749a2" stroke="#efdcff" stroke-width="7"/>
+ <path d="M200 155V560" stroke="#ffffff55" stroke-width="5" stroke-dasharray="14 14"/>
+ <path d="M149 184H251" stroke="white" stroke-width="9" stroke-dasharray="9 9"/>
+ <g text-anchor="middle" fill="white" font-weight="900"><rect x="102" y="18" width="196" height="48" rx="24" fill="#21184b"/><text x="200" y="50" font-size="23">GOAL · ${targets[level]}</text>
+ <g id="team">${dots}<rect x="157" y="302" width="86" height="39" rx="19" fill="#191533"/><text x="200" y="330" font-size="25">${state}</text></g>
+ <text x="200" y="538" font-size="16">CHOOSE A GATE · ${Math.min(step+1,5)} / 5</text></g></svg>`
+ if(step<5)levels[level][step].forEach((v,i)=>{
+ let b=document.createElement('button');b.className='gate '+(i?'right':'left');b.textContent=v<0?'×'+(-v):'+'+v;b.onclick=()=>choose(i);board.append(b)
+ })
+}
+let selected=-1
+function move(i){
+ let to=state[i],from=state[selected]
+ if(from&&selected!==i&&to.length<4&&(!to.length||to.at(-1)===from.at(-1))){
+ historyList.push(structuredClone(state));to.push(from.pop());selected=-1
+ }else selected=to.length&&selected!==i?i:-1
+ draw(true)
+}
+function draw(keep=false){
+ if(!keep)selected=-1
+ save('level'+mode,level)
+ $('h1').textContent=games[mode]
+ $('#label').textContent='INSTANT PLAY   /   0'+(mode+1)
+ $('p').textContent=mode?'Tap a stack, then an empty tube or matching top. Group each color.':'Pick a gate to grow your crew. Reach '+targets[level]+' in five moves.'
+ $('#next').textContent='Next · '+games[1-mode]+' ↑'
+ $('#star').textContent=read('fav'+mode)==='1'?'★':'☆'
+ $('#status').textContent='Level '+(level+1)+' / 3 · '+historyList.length+' moves'
+ $('#undo').disabled=!historyList.length
+ won=mode?(state.every(t=>!t.length||t.length===4&&new Set(t).size===1)?true:null):historyList.length===5?state>=targets[level]:null
+ if(!mode)scene()
+ else{
+ board.innerHTML='<h2 style="text-align:center;margin:7% 0">'+(selected<0?'Pick a stack':'Where to?')+'</h2><div class=tubes></div>'
+ state.forEach((t,i)=>{
+ let b=document.createElement('button');b.className='tube'+(selected===i?' picked':'');b.setAttribute('aria-label','Tube '+(i+1)+' bottom to top '+t.map(c=>['lime','pink','blue','gold'][c]).join(' '))
+ b.innerHTML=t.map(c=>'<i style="background:'+['#ccff51','#ff649b','#61daff','#ffc145'][c]+'">'+'●◆▲✦'[c]+'</i>').join('');b.onclick=()=>move(i);$('.tubes').append(b)
+ })
+ }
+ if(won!==null){
+ board.insertAdjacentHTML('beforeend','<div id=result>'+(won?'Level cleared!':'Try another route')+'<small>'+(mode?historyList.length+' MOVES':state+' / '+targets[level]+' CREW')+'</small><button id=again>'+(won?level===2?'Play next game':'Next level':'Try again')+'</button></div>')
+ $('#again').onclick=()=>{if(!won)init();else if(level===2)change();else location.hash=link(mode,level+1)}
+ }
+}
+route()
+</script></html>
+
