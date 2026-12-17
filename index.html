@@ -29,6 +29,16 @@
 }
 #mobileBar{display:none}
 @media(max-width:740px){.forest #mobileBar{display:flex;justify-content:space-between;align-items:center;height:40px}.forest #mobileBar button{padding:5px 8px;font-size:13px}}
+.highway header,.highway aside{display:none}
+.highway main,.highway section,.highway article{width:100%;max-width:none;height:100dvh;min-height:0;padding:0;margin:0;border-radius:0}
+.highway #mobileBar,.highway footer{display:flex;position:absolute;z-index:3;left:0;width:100%;padding:8px 14px;gap:8px;margin:0;align-items:center;justify-content:center}
+.highway #mobileBar{top:0;background:linear-gradient(#100e21bb,transparent)}
+.highway footer{bottom:0;background:linear-gradient(transparent,#090b19)}
+.highway button{padding:7px 14px;font:700 12px system-ui;border-radius:7px;background:#121329d9}
+.highway #status{font:bold 13px monospace;color:white;background:#111027cc;padding:7px 14px;border-radius:6px}
+.highway article canvas:last-of-type{width:min(100%,56.25dvh);left:50%;transform:translateX(-50%)}
+.highway #result{background:linear-gradient(#100e2180,#0b091bf7);font-style:italic;text-transform:uppercase}
+.highway #again{color:#100e21;background:#ffcf43;padding:15px;font-size:18px}
 </style>
 <header><span><b>∞</b> Infinite Arcade</span><div><button id=sound>Sound on</button> <button id=share>Share ↗</button></div></header>
 <main><aside><small id=label></small><h1></h1><p></p><a id=compare href="/classic.html">Classic view</a><nav><button id=next></button><button id=star aria-label="Favorite game">☆</button></nav></aside>
@@ -68,7 +78,7 @@ function read(k){try{return localStorage.getItem(k)}catch{}}
 function save(k,v){try{localStorage.setItem(k,v)}catch{}}
 let engine,view
 function init(){
- view?.dispose();view=null
+ board.onpointermove=null;board.onpointerdown=e=>{swiped=false;start=e.clientY};view?.dispose();view=null
  soundUI()
  cancelAnimationFrame(raf);run=null;board.style.touchAction=mode?"pan-x":"none"
  locked=false;historyList=[];state=mode?structuredClone(puzzles[level]):5;draw()
@@ -222,6 +232,12 @@ function mount(){
  }
  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag(e)}
  canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))drag(e)}
+ if(level===0&&engine){
+  board.onpointerdown=e=>{
+   if(!mode&&view&&e.target===view.element){board.setPointerCapture(e.pointerId);drag(e)}
+  }
+  board.onpointermove=e=>{if(!mode&&view&&board.hasPointerCapture(e.pointerId))drag(e)}
+ }
  function burst(s,col){
   flash=t;msg=s;notes(s.startsWith('-')?[155,98]:[392+step*45,587+step*65])
   for(let i=0;i<42;i++)particles.push({x:200+150*x,y:380,vx:Math.random()*440-220,vy:Math.random()*-340,col:i%2?col:'#fff',born:t})
@@ -237,7 +253,7 @@ function mount(){
   const e=encounters[hit],boss=e?.kind==='boss'
   if(!e||!e.max||e.at-t>(boss?9:4)||!e.hp)return null
   const pos=boss?.58*Math.sin((t-171)*1.45):e.lane*.56
-  return {boss,pos,hp:e.hp,max:e.max,on:Math.abs(x-pos)<.34,left:e.at-t}
+  return {barrel:!level&&!boss&&!e.blown&&view,boss,pos,hp:e.hp,max:e.max,on:Math.abs(x-pos)<.34,left:e.at-t}
  }
  function attack(dt){
   const b=battle()
@@ -245,9 +261,15 @@ function mount(){
   const e=encounters[hit]
   const duration=Math.min(dt,(b.boss?9:4)-b.left)
   const rate=34+power*6+Math.min(30,Math.sqrt(state))
+  if(b.barrel&&b.on){
+   e.lock=(e.lock||0)+duration
+   if(e.lock>=1){
+    e.blown=true;e.hp-=38;burst('BLAST','#ff7622');notes([100,62])
+   }
+  }
   e.hp=Math.max(0,e.hp-duration*rate*(b.on?1:.13))
   if(!e.hp){
-   if(b.boss)burst('TITAN DOWN','#ffe259')
+   if(b.boss){burst('TITAN DOWN','#ffe259');notes([110,220,440,880])}
    else {clears++;bonus+=22;state+=22;burst('WAVE +22','#67fff0')}
    update()
   }
@@ -290,10 +312,23 @@ function mount(){
   let e=encounters[hit]
   if(step<gates.length&&(!e||gateAt(step)<e.at))return 'PICK A GATE'
   if(!e)return 'FINISH'
-  if(e.max)return !e.hp?(e.kind==='boss'?'TITAN DOWN':'WAVE CLEARED'):battle()?.on?'LOCKED ON':e.kind==='boss'?'TRACK THE TITAN':'LINE UP OR DODGE'
+  if(e.max)return !e.hp?(e.kind==='boss'?'TITAN DOWN':'WAVE CLEARED'):battle()?.on?(battle().barrel?'IGNITING BARREL':'LOCKED ON'):e.kind==='boss'?'TRACK THE TITAN':'LINE UP OR DODGE'
   if(e.kind==='gold')return 'POWER UP  +'+e.value+' CREW'
   if(e.kind==='crew')return state>e.value?'JOIN PINK  +'+Math.round(e.value*.16):'AVOID PINK  −15%'
   return e.hint
+ }
+ let beat=-1
+ function soundtrack(){
+  const n=Math.floor(t*4)
+  if(level||n===beat||!audible||!audio)return
+  beat=n
+  const root=[110,87.31,130.81,98][Math.floor(n/16)%4]
+  const tone=audio.createOscillator(),gain=audio.createGain(),at=audio.currentTime
+  tone.type=n%2?'sine':'triangle'
+  tone.frequency.value=n%2?root*[2,3,4,3][n%8>>1]:root
+  gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(n%2?.013:.043,at+.015)
+  gain.gain.exponentialRampToValueAtTime(.0001,at+.24)
+  tone.connect(gain).connect(audio.destination);tone.start();tone.stop(at+.25)
  }
  function frame(now){
   const elapsed=Math.max(0,(now-last)/1000);last=now
@@ -302,7 +337,7 @@ function mount(){
   t+=dt
   if(Math.ceil(finishAt-t)!==before)update()
   x+=(aim-x)*(1-Math.exp(-12*dt))
-  attack(dt)
+  soundtrack();attack(dt)
   while(true){
     const nextGate=step<gates.length?gateAt(step):Infinity
     const nextEvent=encounters[hit]?.at??Infinity
@@ -331,9 +366,26 @@ function mount(){
  function paint(){
   if(view){
    try{
-    view.render({fight:battle(),power,t,x,aim,state,step,hit,rotor,flash})
+    view.render({msg,fight:battle(),power,t,x,aim,state,step,hit,rotor,flash})
     c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,canvas.width,canvas.height)
     c.setTransform(2,0,0,2,0,0)
+    if(!level&&phase==='ready'){
+     box(0,0,400,711,0,gradient(0,711,'#120e2855','#16112105','#0a091c00','#070819ce'))
+     c.save();c.translate(200,107);c.transform(1,0,-.13,1,0,0)
+     box(-106,-35,212,24,2,'#ffcd41')
+     word('G A T E   R U S H    /    0 1',0,-18,13,'#1b1425')
+     for(let [title,y,size] of [['DEAD',44,70],['HIGHWAY',94,55]]){
+      word(title,0,y+5,size,'#27132d');word(title,0,y,size,y===44?'#fff8de':'#ffce3d')
+     }
+     c.restore()
+     word('15 GATES    /    3 MIN    /    1 TITAN',200,551,15)
+     word('Build a crew of '+targets[level]+' and defeat the Titan',200,577,15)
+     box(56,596,288,46,7,'#cb5324');box(56,592,288,46,7,'#ffcc3c')
+     word('TAP TO DEPLOY',200,622,21,'#181426')
+     return
+    }
+    c.save()
+    if(!level)c.translate(0,Math.max(42,33000/canvas.clientHeight))
     box(12,12,376,39,13,'#0b1428e8')
     word('CREW '+state,77,37,17,'#cbff55')
     word('GOAL '+targets[level],319,37,16)
@@ -341,9 +393,9 @@ function mount(){
     box(143,28,Math.min(114,114*t/(finishAt*speed)),7,4,'#bcff38')
     if(phase==='ready'){
      box(80,61,240,28,14,'#0b1428de')
-     word(['TIMBER PASS','FROST RIDGE','DUSK VALLEY'][level]+'  /  BEST '+(Number(read('bestRush180'+level))||0),200,80,13)
+     word(['DEAD HIGHWAY','FROST RIDGE','DUSK VALLEY'][level]+'  /  BEST '+(Number(read('bestRush180'+level))||0),200,80,13)
     }
-    combatHUD()
+    combatHUD();c.restore()
     particles=particles.filter(o=>t-o.born<.7)
     for(let o of particles){
      let a=t-o.born
@@ -356,7 +408,7 @@ function mount(){
     box(56,610,288,40,18,'#0b1428ec')
     word(phase==='ready'?'TAP A SIDE TO RUN':phase==='paused'?'PAUSED':hint(),200,636,17,'#ceff51')
     return
-   }catch(err){console.error(err);view.element.remove();view.dispose();view=null;document.body.classList.remove('forest');canvas.height=1120}
+   }catch(err){console.error(err);view.element.remove();view.dispose();view=null;document.body.classList.remove('forest','highway');canvas.height=1120}
   }
   c.setTransform(2,0,0,2,0,0)
   const sky=[
@@ -507,7 +559,7 @@ function mount(){
   try{
    view=engine(level,gates,encounters,speed,finishAt,gateAt)
    document.body.classList.add('forest')
-   board.prepend(view.element)
+   if(!level)document.body.classList.add('highway');board.prepend(view.element)
    canvas.height=1422
    $('#compare').textContent='Classic view'
   }catch(err){console.warn(err);$('#compare').textContent='Classic mode'}
@@ -524,7 +576,7 @@ function move(i){
 }
 function draw(keep=false){
  if(typeof window!=='undefined'){
-  document.body.classList.remove('forest')
+  document.body.classList.remove('forest','highway')
   $('#compare').href='/classic.html'+link(mode,level)
   $('#compare').textContent=engine?'Classic view':'Classic mode'
  }
