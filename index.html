@@ -4,8 +4,15 @@
 <style>
 *{box-sizing:border-box}body{margin:0;color:white;background:radial-gradient(ellipse at 48% 40%,#26203c,transparent 65%),#0d0c14;font:16px system-ui;min-height:100dvh}header,main,footer,nav{display:flex;align-items:center;justify-content:space-between}header{padding:18px 5%;border-bottom:1px solid #ffffff15;font-weight:900;letter-spacing:-1px;font-size:21px}b,small{color:#ccff51}header b{font:bold 35px Arial;vertical-align:middle}button{cursor:pointer;background:#262432;border:1px solid #ffffff22;border-radius:14px;color:white;font:bold 15px system-ui;padding:12px 18px}button:hover{filter:brightness(1.2)}main{max-width:960px;margin:auto;min-height:calc(100dvh - 90px);padding:18px;justify-content:space-evenly;gap:32px}aside{width:320px}small{font:bold 12px monospace;letter-spacing:2px}h1{font-size:clamp(46px,6vw,82px);line-height:.95;letter-spacing:-4px;margin:18px 0;font-style:italic;text-transform:uppercase}p,footer{color:#bcb8cd;line-height:1.55}nav{margin-top:32px;gap:12px}nav button:first-child,#again{background:#ccff51;color:#141222;flex:1}section{width:min(440px,54vh,100%);touch-action:pan-x}article{position:relative;aspect-ratio:4/5.6;background:#241948;border-radius:26px;overflow:hidden;box-shadow:0 24px 65px #0006;isolation:isolate}canvas{touch-action:none;cursor:crosshair}canvas{width:100%;display:block}footer{margin-top:14px;font-size:14px}footer button{padding:8px 14px}#result{position:absolute;inset:0;background:#100c26db;display:grid;place-content:center;text-align:center;font-size:30px;font-weight:900;gap:20px}.tubes{display:flex;flex-wrap:wrap;justify-content:center;gap:6%;position:absolute;inset:21% 6% 7%}.tube{width:24%;height:43%;border:3px solid #ffffff75;border-top:6px solid #ffffffa8;border-radius:8px 8px 32px 32px;display:flex;flex-direction:column-reverse;padding:4px;background:#ffffff10;overflow:hidden}.tube i{height:25%;border:1px solid #0002;border-radius:10px;color:#15112a;font:bold 20px system-ui;display:grid;place-items:center;box-shadow:inset 0 -4px #0002}.picked{transform:translateY(-12px);border-color:#ccff51}
 @media(max-width:740px){header{padding:7px 4%;font-size:17px}header button{padding:7px 12px}main{flex-direction:column;gap:10px;justify-content:center;min-height:0;padding:10px}aside,section{width:min(100%,calc((100dvh - 220px)/1.4),430px);min-width:min(100%,260px)}h1{font-size:30px;letter-spacing:-1px;margin:0}small{display:none}p{margin:4px 0;font-size:14px}nav{margin:0}nav button{padding:7px 10px}footer{margin-top:8px}}
+
+@media(max-width:440px){header button{font-size:12px;padding:7px}header{font-size:15px}}
+#result{overflow:hidden;background:linear-gradient(#100c2688,#100c26f7);align-content:center}
+#result strong{font-size:52px;color:#ceff51;line-height:1}
+#result i{position:absolute;top:-18px;width:7px;height:14px;animation:fall 2s ease-in forwards;pointer-events:none}
+@keyframes fall{to{top:110%;transform:rotate(690deg) translateX(23px)}}
+@media(prefers-reduced-motion:reduce){#result i{display:none}}
 </style>
-<header><span><b>∞</b> Infinite Arcade</span><button id=share>Share ↗</button></header>
+<header><span><b>∞</b> Infinite Arcade</span><div><button id=sound>Sound on</button> <button id=share>Share ↗</button></div></header>
 <main><aside><small id=label></small><h1></h1><p></p><nav><button id=next></button><button id=star aria-label="Favorite game">☆</button></nav></aside>
 <section><article></article><footer><button id=reset>↻ Retry</button><span id=status></span><button id=undo>Undo</button></footer></section></main>
 <script>
@@ -22,6 +29,7 @@ let mode,level,state,historyList,won,locked=false
 function read(k){try{return localStorage.getItem(k)}catch{}}
 function save(k,v){try{localStorage.setItem(k,v)}catch{}}
 function init(){
+ soundUI()
  cancelAnimationFrame(raf);run=null;board.style.touchAction=mode?"pan-x":"none"
  locked=false;historyList=[];state=mode?structuredClone(puzzles[level]):5;draw()
 }
@@ -46,6 +54,83 @@ board.onpointerup=e=>{if(mode&&start-e.clientY>65){swiped=true;change()}}
 board.addEventListener("click",e=>{if(swiped&&e.detail)e.stopPropagation()},true)
 onkeydown=e=>{if(e.repeat)return;if(e.key==='ArrowUp')change();if(!mode&&['ArrowLeft','ArrowRight'].includes(e.key))run.steer(e.key==='ArrowLeft'?-.65:.65)}
 function apply(n,v){return v<0?n*-v:n+v}
+let audio, audible=read('audio')!=='off'
+function soundUI(){
+ $('#sound').textContent=audible?'Sound on':'Sound off'
+ $('#sound').hidden=!!mode
+}
+function notes(tones){
+ if(!audible||typeof AudioContext==='undefined')return
+ try{
+  audio??=new AudioContext()
+  if(audio.state==='suspended')audio.resume().catch(()=>{})
+  tones.forEach((freq,i)=>{
+   const tone=audio.createOscillator(),gain=audio.createGain(),at=audio.currentTime+i*.088
+   tone.type=freq<200?'triangle':'sine'
+   tone.frequency.value=freq
+   gain.gain.setValueAtTime(.0001,at)
+   gain.gain.exponentialRampToValueAtTime(.075,at+.012)
+   gain.gain.exponentialRampToValueAtTime(.0001,at+.27)
+   tone.connect(gain).connect(audio.destination)
+   tone.start(at);tone.stop(at+.28)
+  })
+ }catch{}
+}
+$('#sound').onclick=()=>{
+ audible=!audible;save('audio',audible?'on':'off');soundUI()
+ if(audible)notes([523,784])
+ else if(audio)audio.suspend().catch(()=>{})
+}
+// Render articulated ellipsoids from above and behind. Cache the lit poses
+// so the depth buffer only needs to be filled once per stride frame.
+const poses=[]
+function runnerPose(frame){
+ if(poses[frame])return poses[frame]
+ const sprite=document.createElement('canvas'),N=112
+ sprite.width=N;sprite.height=160
+ const g=sprite.getContext('2d')
+ if(!g.createImageData)return null
+ const image=g.createImageData(N,160),zbuf=new Float32Array(N*160).fill(-Infinity)
+ function shape(x,y,z,a,b,d,rgb){
+  const cx=56+x*4,cy=132-4*(.9165*y-.4*z)
+  const A=.16/(b*b)+.84/(d*d)
+  for(let j=Math.max(0,Math.floor(cy-4*Math.max(b,d)));j<Math.min(160,cy+4*Math.max(b,d));j++){
+   const v=(cy-j)/4,B=v*.3666*(1/(b*b)-1/(d*d))
+   for(let i=Math.max(0,Math.floor(cx-a*4));i<Math.min(N,cx+a*4);i++){
+    const u=(i-cx)/4,C=u*u/(a*a)+v*v*(.84/(b*b)+.16/(d*d))-1
+    const disc=B*B-A*C
+    if(disc<0)continue
+    const h=(Math.sqrt(disc)-B)/A,k=j*N+i,depth=h+.4*y+.9165*z
+    if(depth<zbuf[k])continue
+    zbuf[k]=depth
+    const nx=u/(a*a),ny=(.9165*v+.4*h)/(b*b),nz=(.9165*h-.4*v)/(d*d)
+    const norm=Math.hypot(nx,ny,nz),light=.5+.61*Math.max(0,(-nx*.55+ny*.81+nz*.2)/norm)
+    const gloss=105*Math.pow(Math.max(0,(-nx*.34+ny*.72+nz*.60)/norm),18)
+    for(let q=0;q<3;q++)image.data[k*4+q]=rgb[q]*light+gloss
+    image.data[k*4+3]=255
+   }
+  }
+ }
+ const lime=[187,255,36],ink=[44,32,94],ice=[237,254,255],cyan=[40,240,255]
+ const beat=frame*Math.PI/8,w=Math.sin(beat),lift=1.6*w*w
+ for(let sign of [-1,1]){
+  const swing=sign*w,foot=2+3*Math.max(0,sign*Math.cos(beat))
+  shape(sign*3,6+lift,2*swing,2.2,4,2.2,ink)
+  shape(sign*3,foot,4*swing,2.5,2,3.4,ice)
+  shape(sign*6,13+lift,-2*swing,2.3,3,2.2,lime)
+  shape(sign*7,10+lift+Math.abs(w),-4*swing,2,2.1,2,ice)
+ }
+ shape(0,12+lift,0,5,6,4,lime)
+ shape(0,13+lift,3.4,3.4,4,1.7,ink)
+ shape(0,13+lift,5,2.4,1,1,cyan)
+ shape(0,22+lift,-1,8.1,7.7,7.5,lime)
+ shape(0,22+lift,-1,2.1,7.86,7.65,ice)
+ for(let sign of [-1,1])shape(sign*7.8,21+lift,-1,1.7,3,3,ink)
+ shape(0,21+lift,5.6,4.5,1.6,1.1,ink)
+ g.putImageData(image,0,0)
+ return poses[frame]=sprite
+}
+
 let raf,run
 function mount(){
  const canvas=document.createElement('canvas')
@@ -82,7 +167,7 @@ function mount(){
  function steer(v){
   if(phase==='done'||phase==='paused')return
   aim=Math.max(-.78,Math.min(.78,v))
-  if(phase==='ready')play()
+  if(phase==='ready'){notes([330,495]);play()}
  }
  function toggle(){
   if(phase==='running'){phase='paused';cancelAnimationFrame(raf);update();paint()}
@@ -96,7 +181,7 @@ function mount(){
  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag(e)}
  canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))drag(e)}
  function burst(s,col){
-  flash=t;msg=s
+  flash=t;msg=s;notes(s.includes('%')?[155,98]:[392+step*45,587+step*65])
   for(let i=0;i<42;i++)particles.push({x:200+150*x,y:380,vx:Math.random()*440-220,vy:Math.random()*-340,col:i%2?col:'#fff',born:t})
  }
  function obstacle(i){return Math.sin(t*2.4+i*1.7)*.58}
@@ -115,22 +200,62 @@ function mount(){
   paint()
   if(t>=5.22*speed){
    phase='done';won=state>=targets[level];update()
-   board.insertAdjacentHTML('beforeend','<div id=result>'+(won?'Finish line!':'So close!')+'<small>'+state+' / '+targets[level]+' CREW</small><button id=again>'+(won?(level===2?'Play Color Stack':'Next level'):'Try again')+'</button></div>')
+
+   const best=Math.max(state,Number(read('best'+level))||0)
+   save('best'+level,best)
+   notes(won?[523,659,784,1047,1318]:[330,247,196])
+   board.insertAdjacentHTML('beforeend','<div id=result><small>COURSE '+(level+1)+' / 3</small>'+(won?'Finish line!':'Try another route')+'<strong>'+state+'</strong><small>GOAL '+targets[level]+' / BEST '+best+'</small><button id=again>'+(won?(level===2?'Play Color Stack':'Next level'):'Try again')+'</button></div>')
+   if(won)for(let j=0;j<58;j++){
+    let piece=document.createElement('i')
+    piece.style.cssText='left:'+Math.random()*100+'%;background:'+['#ceff51','#ff458a','#59ecff','#fff'][j%4]+';animation-delay:'+Math.random()*.85+'s'
+    $('#result').append(piece)
+   }
    $('#again').onclick=()=>{if(!won)init();else if(level===2)change();else location.hash=link(0,level+1)}
   }else raf=requestAnimationFrame(frame)
  }
  function paint(){
   c.setTransform(2,0,0,2,0,0)
-  box(0,0,400,560,0,gradient(0,180,'#5941df','#f481bc','#ffd88e'))
-  ball(200,136,58,'#ffefaa')
-  for(let j=0;j<6;j++)box(139,130+j*8,122,1+j*.4,0,'#ffac92')
-  for(let i=0;i<38;i++){
-   let a=i*11-6,h=14+Math.abs(Math.cos(i*.73))*54*Math.abs(i-18)/18
-   box(a,181-h,14,h,1,i%2?'#9150ad':'#7347ac')
-   for(let j=0;j<h-7;j+=9)box(a+3,186-h+j,5,2,0,'#ffc7b2')
+  const sky=[
+   ['Sunset Pier','#5941df','#f481bc','#ffd88e','#ffefaa','#7347ac','#35266c'],
+   ['Glacier Bay','#12276e','#18c6e1','#c2ffec','#efffff','#245896','#103663'],
+   ['Lunar Strip','#12093c','#552bba','#ff559a','#ffccef','#371761','#241445']
+  ][level]
+  box(0,0,400,560,0,gradient(0,180,...sky.slice(1,4)))
+  ball(200,135,55,sky[4])
+  for(let j=0;j<6;j++)box(145,130+j*8,110,1+j*.4,0,sky[2])
+  if(level===1){
+   for(let j=0;j<7;j++){
+    let a=j*74-45,h=85+32*Math.cos(j)
+    poly('#549bcb',a-69,182,a,h,a+69,182)
+    poly('#e1ffff',a-26,h+(182-h)*.38,a,h,a+24,h+(182-h)*.35,a+5,h+19,a-8,h+28)
+   }
+  }else{
+   for(let i=0;i<38;i++){
+    let a=i*11-6,h=14+Math.abs(Math.cos(i*.73))*54*Math.abs(i-18)/18
+    box(a,181-h,14,h,1,sky[5])
+    for(let j=0;j<h-7;j+=9)box(a+3,186-h+j,5,2,0,'#ffc7b2')
+   }
   }
-  box(0,180,400,380,0,gradient(180,380,'#bc81e7','#4d38c0','#251566'))
+  box(0,180,400,380,0,gradient(180,380,sky[3],sky[5],sky[6]))
   for(let i=0;i<50;i++)box((i*73)%400,182+((i*29+t*42)%380),19,2,1,'#ffeafe42')
+  for(let side of [-1,1])for(let j=5;j>=0;j--){
+   let p=1/(1+((j+6-t*.63%6)%6)*.74)
+   c.save();c.translate(200+side*225*p,160+244*p);c.scale(p,p)
+   if(level===0){
+    poly('#38175e',-6,0,3,-122,10,-122,6,0)
+    for(let k=-2;k<=2;k++){
+     c.save();c.translate(6,-120);c.rotate(k*.87)
+     poly('#30165e',0,0,-13,-30,-7,-49,6,-64,0,-41,10,-26,0,0);c.restore()
+    }
+   }else if(level===1){
+    for(let k=0;k<3;k++)poly('#164271',-36+k*6,-k*32,0,-80-k*32,36-k*6,-k*32)
+   }else{
+    box(-5,-139,10,139,3,'#10092e');box(-3,-138,6,104,3,'#43ffff')
+    box(-18,-139,36,8,3,'#ff42c8')
+   }
+   c.restore()
+  }
+
   // Project the deck, lane stripes and objects with the same depth scale.
   let scale=z=>1/(1+z*.83)
   function strip(z,d,a,b,col){
@@ -173,15 +298,17 @@ function mount(){
   let size=Math.min(state,105),s=Math.min(1.38,5.7/Math.sqrt(size))
   let bots=Array.from({length:size},(_,i)=>[Math.cos(i*2.4)*Math.sqrt(i)*13,Math.sin(i*2.4)*Math.sqrt(i)*9,i]).sort((a,b)=>a[1]-b[1])
   for(let [dx,dy,i] of bots){
-   let p=1+dy*s/244,w=Math.sin(t*19+i*5)
-   c.save();c.translate(200+x*112+dx*s*p,404+dy*s);c.scale(s*p,s*p)
-   box(-10,-3,21,6,3,'#150e4855')
-   for(let k of [-1,1])box(4*k-2,-10,5,10-Math.max(0,w*k*5),2,'#67b919')
-   c.translate(0,-Math.abs(w)*2)
-   box(-6,-17,12,12,5,'#a9ef17')
-   for(let k of [-1,1])ball(7*k,-11+w*k*3,3,'#dfff53')
-   ball(0,-21,9,gradient(-30,18,'#fcffb4','#c6ff28','#72b309'));box(-5,-20,10,3,1.5,'#659b14')
+
+   let p=1+dy*s/244
+   c.save();c.translate(200+x*110+dx*s*p,404+dy*s);c.scale(s*p,s*p)
+   box(-9,-2,19,5,2,'#150e4855')
+   let pose=runnerPose((Math.floor(t*42)+i*3)%16)
+   if(pose)c.drawImage(pose,-14,-33,28,40)
    c.restore()
+  }
+  if(phase==='ready'){
+   box(94,72,212,28,14,'#161136dc')
+   word(sky[0].toUpperCase()+'  /  BEST '+(Number(read('best'+level))||0),200,91,12)
   }
   box(14,14,372,48,18,'#161136e8')
   word('CREW  '+state,83,45,19,'#ccff51');word('GOAL  '+targets[level],312,45,18)

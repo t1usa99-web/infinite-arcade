@@ -33,9 +33,9 @@ try{
 }finally{server.close()}
 import vm from 'node:vm'
 const noop=()=>{}
-const ctx=new Proxy({createLinearGradient:()=>({addColorStop:noop})},{get:(t,k)=>t[k]??noop})
+const ctx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),createLinearGradient:()=>({addColorStop:noop})},{get:(t,k)=>t[k]??noop})
 const elements={}
-const el=k=>elements[k]??={style:{},addEventListener:noop,setAttribute:noop,getContext:()=>ctx,replaceChildren:noop,insertAdjacentHTML:noop}
+const el=k=>elements[k]??={append:noop,style:{},addEventListener:noop,setAttribute:noop,getContext:()=>ctx,replaceChildren:noop,insertAdjacentHTML:noop}
 let tick,clock=0
 const world=vm.createContext({document:{querySelector:el,createElement:el,addEventListener:noop},performance:{now:()=>clock},requestAnimationFrame:f=>tick=f,cancelAnimationFrame:noop,location:{hash:''},structuredClone})
 const sim=s=>vm.runInContext(s,world)
